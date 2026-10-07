@@ -21,6 +21,16 @@ flask --app app run --debug
 
 Deschide `http://127.0.0.1:5000`. Aplicația folosește `openai/gpt-oss-20b` implicit; modelul poate fi schimbat cu `GROQ_MODEL`. Răspunsul este cerut prin JSON Schema strict, apoi dovezile sunt verificate local și offset-urile se calculează din fragment. Textul și feedback-ul se salvează local în `data/literarylens.sqlite3`. Textul introdus este trimis către Groq; evită datele personale și folosește doar texte pentru care ai drept de utilizare.
 
+### Interfață minimalistă Streamlit
+
+Cu același `.env`, pornește alternativa Streamlit:
+
+```bash
+streamlit run streamlit_app.py
+```
+
+Aceasta păstrează sugestiile și modificările în sesiunea curentă și include acceptare, respingere, editare și undo.
+
 Groq documentează [Chat Completions și SDK-ul Python](https://console.groq.com/docs/text-chat), [Structured Outputs](https://console.groq.com/docs/structured-outputs) și [modelele disponibile](https://console.groq.com/docs/models).
 
 ## Baseline lexical
