@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LiteraryLens — adnotare asistată de IA</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #1e293b; background: #f4f6fb; }
+    body { max-width: 1100px; margin: 0 auto; padding: 32px 18px; }
+    h1 { margin-bottom: 4px; } .sub { color: #64748b; margin-top: 0; }
+    textarea { width: 100%; min-height: 180px; box-sizing: border-box; padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; font: inherit; }
+    button { cursor: pointer; border: 0; border-radius: 8px; padding: 9px 13px; background: #3346a8; color: white; font: inherit; }
+    button.secondary { background: #e2e8f0; color: #1e293b; } button.danger { background: #a8324a; }
+    .panel, .card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin: 16px 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+    .badge { color: #4655ad; font-size: .84rem; font-weight: 700; text-transform: uppercase; }
+    blockquote { border-left: 3px solid #9aa5e8; padding-left: 12px; margin: 12px 0; color: #475569; }
+    .flash { padding: 12px; border-radius: 8px; background: #fff1f2; color: #9f1239; margin: 12px 0; }
+    .status { font-weight: 650; } .pending { color: #a16207; } .accepted { color: #15803d; } .rejected { color: #b91c1c; }
+    input[type=text] { padding: 8px; border: 1px solid #cbd5e1; border-radius: 7px; width: 100%; box-sizing: border-box; margin: 6px 0; }
+    .actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; } .small { font-size: .86rem; color: #64748b; }
+  </style>
+</head>
+<body>
+  <h1>LiteraryLens</h1>
+  <p class="sub">IA propune. Cititorul decide.</p>
+  {% with messages = get_flashed_messages() %}{% for message in messages %}<div class="flash">{{ message }}</div>{% endfor %}{% endwith %}
+  <section class="panel">
+    <form method="post" action="{{ url_for('analyze') }}">
+      <label for="text"><strong>Fragment literar</strong></label>
+      <textarea id="text" name="text" maxlength="12000" required placeholder="Lipește aici un fragment (maxim 12.000 de caractere)…">{{ analysis.text if analysis else text|default('') }}</textarea>
+      <p class="small">Textul va fi trimis către Groq pentru analiză. Evită să introduci date personale.</p>
+      <button type="submit">Generează sugestii</button>
+    </form>
+  </section>
+  {% if analysis %}
+    <section>
+      <h2>Sugestii IA</h2>
+      <p class="small">Model: {{ analysis.model }} · Revizuiește fiecare interpretare; scorul de încredere nu garantează corectitudinea.</p>
+      {% if analysis.annotations %}
+        <div class="grid">
+        {% for item in analysis.annotations %}
+          <article class="card">
+            <span class="badge">{{ item.category }}</span>
+            <h3>{{ item.label }}</h3>
+            <blockquote>{{ item.evidence }}</blockquote>
+            <p>{{ item.explanation }}</p>
+            <p class="small">Încredere estimată: {{ (item.confidence * 100)|round|int }}%</p>
+            <p class="status {{ item.status }}">{{ {'pending':'În așteptare','accepted':'Acceptată','rejected':'Respinsă','edited':'Editată'}[item.status] }}</p>
+            <form method="post" action="{{ url_for('annotation_action', annotation_index=loop.index0) }}">
+              <label class="small">Editează eticheta</label>
+              <input type="text" name="label" value="{{ item.label }}" maxlength="120">
+              <button class="secondary" type="submit" name="action" value="edit">Salvează editarea</button>
+            </form>
+            <div class="actions">
+              <form method="post" action="{{ url_for('annotation_action', annotation_index=loop.index0) }}"><button type="submit" name="action" value="accept">Acceptă</button></form>
+              <form method="post" action="{{ url_for('annotation_action', annotation_index=loop.index0) }}"><button class="danger" type="submit" name="action" value="reject">Respinge</button></form>
+            </div>
+          </article>
+        {% endfor %}
+        </div>
+        <form method="post" action="{{ url_for('undo') }}"><button class="secondary" type="submit">Anulează ultima modificare</button></form>
+      {% else %}
+        <p>Modelul nu a găsit sugestii cu dovezi suficient de clare.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+</body>
+</html>
