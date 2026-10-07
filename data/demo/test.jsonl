@@ -1,0 +1,3 @@
+{"id":"test-1","text":"Părăsit de toți, plângea în singurătate.","gold":[{"category":"theme","label":"singuratate"},{"category":"emotion","label":"tristete"}]}
+{"id":"test-2","text":"Lanțurile au căzut; acum era liber și fericit.","gold":[{"category":"theme","label":"libertate"},{"category":"emotion","label":"bucurie"}]}
+{"id":"test-3","text":"Mânia îl făcea să se înfurie când se gândea la moarte.","gold":[{"category":"theme","label":"moarte"},{"category":"emotion","label":"furie"}]}
