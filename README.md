@@ -1,10 +1,10 @@
 # LiteraryLens
 
-Proiectul are acum două componente: un baseline lexical determinist și un MVP web Flask care cere sugestii literare de la Groq. Utilizatorul poate accepta, respinge sau edita fiecare sugestie și poate anula ultima modificare.
+LiteraryLens is a human-centered literary annotation MVP. It suggests themes, metaphors, and emotions in English passages; the reader decides which suggestions to keep.
 
-## Aplicația web cu Groq
+## Streamlit app with Groq
 
-Necesită Python 3.10+ și o cheie API Groq.
+Requires Python 3.10+ and a Groq API key.
 
 ```bash
 python3 -m venv .venv
@@ -13,50 +13,46 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Completează `GROQ_API_KEY` în `.env`. Flask încarcă automat acest fișier. Apoi pornește aplicația:
-
-```bash
-flask --app app run --debug
-```
-
-Deschide `http://127.0.0.1:5000`. Aplicația folosește `openai/gpt-oss-20b` implicit; modelul poate fi schimbat cu `GROQ_MODEL`. Răspunsul este cerut prin JSON Schema strict, apoi dovezile sunt verificate local și offset-urile se calculează din fragment. Textul și feedback-ul se salvează local în `data/literarylens.sqlite3`. Textul introdus este trimis către Groq; evită datele personale și folosește doar texte pentru care ai drept de utilizare.
-
-### Interfață minimalistă Streamlit
-
-Cu același `.env`, pornește alternativa Streamlit:
+Add your key to `.env` as `GROQ_API_KEY=...`, then start the app:
 
 ```bash
 streamlit run streamlit_app.py
 ```
 
-Aceasta păstrează sugestiile și modificările în sesiunea curentă și include acceptare, respingere, editare și undo.
+The app highlights the full passage, provides a color legend, and lets the reader accept, reject, or edit each suggestion. Rejecting opens an optional reason dialog; decisions and reasons are saved to the local SQLite database. Undo is available for the latest change. Add the work title and author to save accepted themes and metaphors to the persistent Favorites page. The Groq model is `openai/gpt-oss-20b` by default; override it with `GROQ_MODEL`.
 
-Groq documentează [Chat Completions și SDK-ul Python](https://console.groq.com/docs/text-chat), [Structured Outputs](https://console.groq.com/docs/structured-outputs) și [modelele disponibile](https://console.groq.com/docs/models).
+Create an account or sign in to keep favorites private to that account. Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes. Accounts are local to this app database; this MVP does not include email verification or password reset. Favorites saved by earlier versions without accounts remain unassigned and are not automatically shown to a new account.
 
-## Baseline lexical
+The passage is sent to Groq for analysis. Avoid personal data and submit only text you have the right to use. For hosted deployments, provide `GROQ_API_KEY` as an environment variable or through the host's secrets manager. Streamlit reads `GROQ_API_KEY` from Streamlit Secrets as well.
 
-Baseline-ul este un adnotator determinist, bazat pe lexicoane și expresii regulate. Identifică teme și emoții prin potrivirea unor expresii explicite în text și returnează adnotări cu dovezi și poziții de caractere.
+Groq docs: [Chat Completions](https://console.groq.com/docs/text-chat), [Structured Outputs](https://console.groq.com/docs/structured-outputs), and [available models](https://console.groq.com/docs/models).
 
-Este o referință simplă pentru comparația cu sisteme mai avansate. Nu interpretează metafore, context, ironie sau negație și nu trebuie prezentat ca un model de înțelegere literară.
+## Flask alternative
 
-## Rulare
-
-Cerință pentru baseline: Python 3.10 sau mai nou; fără dependențe externe.
+The repository also includes a Flask UI:
 
 ```bash
-python -m baseline.cli annotate "Camera era goală; simțea singurătate și tristețe."
-python -m baseline.cli evaluate --gold data/demo/test.jsonl
+flask --app app run --debug
 ```
 
-Pentru evaluare, fiecare linie din fișierul JSONL conține `id`, `text` și `gold`, unde `gold` este o listă de perechi `{category, label}`. Evaluatorul raportează precision, recall și F1 micro, plus scoruri pe categorie. Setul inclus este doar un exemplu sintetic pentru verificarea fluxului, nu un gold standard academic.
+It reads the same `.env` key and saves analyses and feedback to `data/literarylens.sqlite3`.
 
-## Structură
+## English keyword baseline
 
-- `baseline/annotator.py`: reguli și schemă de ieșire.
-- `baseline/evaluation.py`: evaluare multi-label.
-- `baseline/cli.py`: interfață de linie de comandă.
-- `data/demo/`: exemple sintetice, cu dezvoltare și test separate.
+The deterministic baseline matches English phrases for a small set of themes and emotions. It returns labels, evidence, and character offsets. It does not understand context, irony, negation, or metaphors, so use it only as a simple comparison system.
 
-## Extindere
+```bash
+python3 -m baseline.cli annotate "In the empty room, she felt lonely and sad."
+python3 -m baseline.cli evaluate --gold data/demo/test.jsonl
+```
 
-Adnotările folosesc câmpurile `category`, `label`, `start`, `end`, `evidence` și `source`. Interfața poate importa acest format ulterior; `start` și `end` sunt offset-uri Python, cu capătul din dreapta exclus. Pentru comparații, păstrați etichetele și împărțirea train/validation/test neschimbate după ce începeți evaluarea finală.
+The JSONL examples are synthetic demonstrations, not an academic gold standard. Each line contains an `id`, `text`, and `gold` list of `{category, label}` pairs. The evaluator reports micro precision, recall, and F1, along with per-category scores.
+
+## Project structure
+
+- `streamlit_app.py`: minimal interactive interface.
+- `storage.py`: persistent favorites and review feedback storage.
+- `app.py` and `templates/`: Flask alternative.
+- `ai/groq_client.py`: Groq integration and evidence validation.
+- `baseline/`: deterministic keyword baseline and evaluation.
+- `data/demo/`: English development and test examples.

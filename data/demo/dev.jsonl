@@ -1,3 +1,3 @@
-{"id":"dev-1","text":"În camera goală, se simțea singurătate și tristețe.","gold":[{"category":"theme","label":"singuratate"},{"category":"emotion","label":"tristete"}]}
-{"id":"dev-2","text":"Dorul de tine îi aducea bucurie și zâmbet.","gold":[{"category":"theme","label":"iubire"},{"category":"emotion","label":"bucurie"}]}
-{"id":"dev-3","text":"Se temea de moarte și de mormânt.","gold":[{"category":"theme","label":"moarte"},{"category":"emotion","label":"frica"}]}
+{"id":"dev-1","text":"In the empty room, she felt lonely and sad.","gold":[{"category":"theme","label":"loneliness"},{"category":"emotion","label":"sadness"}]}
+{"id":"dev-2","text":"I love you; your smile filled the day with joy.","gold":[{"category":"theme","label":"love"},{"category":"emotion","label":"joy"}]}
+{"id":"dev-3","text":"He feared death and stared at the grave.","gold":[{"category":"theme","label":"death"},{"category":"emotion","label":"fear"}]}
