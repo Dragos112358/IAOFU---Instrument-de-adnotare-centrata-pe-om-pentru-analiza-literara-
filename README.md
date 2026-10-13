@@ -19,7 +19,7 @@ Add your key to `.env` as `GROQ_API_KEY=...`, then start the app:
 streamlit run streamlit_app.py
 ```
 
-The app highlights the full passage, provides a color legend, and lets the reader accept, reject, or edit each suggestion. Undo is available for the latest change. The Groq model is `openai/gpt-oss-20b` by default; override it with `GROQ_MODEL`.
+The app highlights the full passage, provides a color legend, and lets the reader accept, reject, or edit each suggestion. Rejecting opens an optional reason dialog; decisions and reasons are saved to the local SQLite database. Undo is available for the latest change. Add the work title and author to save accepted themes and metaphors to the persistent Favorites page. The Groq model is `openai/gpt-oss-20b` by default; override it with `GROQ_MODEL`.
 
 The passage is sent to Groq for analysis. Avoid personal data and submit only text you have the right to use. For hosted deployments, provide `GROQ_API_KEY` as an environment variable or through the host's secrets manager. Streamlit reads `GROQ_API_KEY` from Streamlit Secrets as well.
 
@@ -49,6 +49,7 @@ The JSONL examples are synthetic demonstrations, not an academic gold standard. 
 ## Project structure
 
 - `streamlit_app.py`: minimal interactive interface.
+- `storage.py`: persistent favorites and review feedback storage.
 - `app.py` and `templates/`: Flask alternative.
 - `ai/groq_client.py`: Groq integration and evidence validation.
 - `baseline/`: deterministic keyword baseline and evaluation.

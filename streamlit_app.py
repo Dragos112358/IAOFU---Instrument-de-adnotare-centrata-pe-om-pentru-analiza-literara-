@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import html
 import re
+import uuid
 from pathlib import Path
 
 import streamlit as st
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
 from ai.groq_client import AnnotationError, annotate_with_groq
+from storage import add_favorite, delete_favorite, get_favorites, initialize_store, record_feedback, update_favorite
 
 THEME_PALETTE = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fecdd3", "#ddd6fe", "#fed7aa", "#a5f3fc", "#fbcfe8"]
 CATEGORY_COLORS = {"metaphor": "#e9d5ff", "emotion": "#fecaca"}
@@ -75,7 +77,11 @@ st.caption("AI suggests interpretations. You decide what to keep.")
 
 
 def initialize_state() -> None:
-    defaults = {"annotations": [], "source_text": "", "model": "", "undo_stack": []}
+    defaults = {
+        "annotations": [], "source_text": "", "model": "", "undo_stack": [],
+        "title": "", "author": "", "analysis_id": "", "reject_target": None,
+        "saved_favorite_id": None,
+    }
     for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = value
@@ -85,9 +91,52 @@ def save_undo_point() -> None:
     st.session_state.undo_stack.append(copy.deepcopy(st.session_state.annotations))
 
 
+@st.dialog("Reject suggestion")
+def reject_dialog(index: int) -> None:
+    item = st.session_state.annotations[index]
+    st.write(f"Why are you rejecting **{item['label']}**? (Optional)")
+    reason = st.text_area("Reason", key=f"reject_reason_{st.session_state.analysis_id}_{index}", placeholder="Add an optional reason…")
+    confirm_col, cancel_col = st.columns(2)
+    if confirm_col.button("Confirm rejection", type="primary", use_container_width=True):
+        save_undo_point()
+        st.session_state.annotations[index]["status"] = "rejected"
+        record_feedback(st.session_state.analysis_id, index, "reject", item["label"], reason.strip())
+        st.session_state.reject_target = None
+        st.rerun()
+    if cancel_col.button("Cancel", use_container_width=True):
+        st.session_state.reject_target = None
+        st.rerun()
+
+
 initialize_state()
+initialize_store()
+
+page = st.sidebar.radio("Page", ["Annotate", "Favorites"], horizontal=True)
+if page == "Favorites":
+    st.title("⭐ Favorites")
+    st.caption("Saved passages and the themes and metaphors you accepted.")
+    favorites = get_favorites()
+    if not favorites:
+        st.info("You have no saved favorites yet.")
+    for favorite in favorites:
+        with st.container(border=True):
+            st.subheader(favorite["title"])
+            st.caption(f"By {favorite['author']}")
+            themes_col, metaphors_col = st.columns(2)
+            themes_col.markdown("**Accepted themes**")
+            themes_col.write(", ".join(favorite["themes"]) if favorite["themes"] else "None")
+            metaphors_col.markdown("**Accepted metaphors**")
+            metaphors_col.write(", ".join(favorite["metaphors"]) if favorite["metaphors"] else "None")
+            if st.button("Remove from favorites", key=f"delete_favorite_{favorite['id']}"):
+                delete_favorite(favorite["id"])
+                if st.session_state.saved_favorite_id == favorite["id"]:
+                    st.session_state.saved_favorite_id = None
+                st.rerun()
+    st.stop()
 
 with st.form("analyze_form"):
+    title_input = st.text_input("Work title", value=st.session_state.title, placeholder="Title")
+    author_input = st.text_input("Author", value=st.session_state.author, placeholder="Author")
     text = st.text_area(
         "Literary passage",
         value=st.session_state.source_text,
@@ -100,10 +149,15 @@ with st.form("analyze_form"):
 if submitted:
     try:
         result = annotate_with_groq(text)
+        st.session_state.title = title_input.strip()
+        st.session_state.author = author_input.strip()
         st.session_state.source_text = result["text"]
         st.session_state.annotations = result["annotations"]
         st.session_state.model = result["model"]
         st.session_state.undo_stack = []
+        st.session_state.analysis_id = str(uuid.uuid4())
+        st.session_state.saved_favorite_id = None
+        st.session_state.reject_target = None
         st.rerun()
     except AnnotationError as exc:
         st.error(str(exc))
@@ -132,6 +186,37 @@ if st.session_state.annotations:
         st.session_state.annotations = st.session_state.undo_stack.pop()
         st.rerun()
 
+    accepted_themes = list(dict.fromkeys(
+        item["label"] for item in st.session_state.annotations
+        if item["category"] == "theme" and item["status"] == "accepted"
+    ))
+    accepted_metaphors = list(dict.fromkeys(
+        item["label"] for item in st.session_state.annotations
+        if item["category"] == "metaphor" and item["status"] == "accepted"
+    ))
+    favorite_button = "⭐ Update Favorite" if st.session_state.saved_favorite_id else "⭐ Save to Favorites"
+    if st.button(favorite_button, disabled=not (st.session_state.title and st.session_state.author)):
+        if not accepted_themes and not accepted_metaphors:
+            st.warning("Accept at least one theme or metaphor before saving this favorite.")
+        elif st.session_state.saved_favorite_id:
+            update_favorite(
+                st.session_state.saved_favorite_id,
+                st.session_state.title,
+                st.session_state.author,
+                accepted_themes,
+                accepted_metaphors,
+            )
+            st.success("Favorite updated.")
+            st.rerun()
+        else:
+            st.session_state.saved_favorite_id = add_favorite(
+                st.session_state.title, st.session_state.author, accepted_themes, accepted_metaphors
+            )
+            st.success("Saved to Favorites.")
+            st.rerun()
+    if not st.session_state.title or not st.session_state.author:
+        st.caption("Add a work title and author above to enable Favorites.")
+
     for index, item in enumerate(st.session_state.annotations):
         with st.container(border=True):
             title_col, status_col = st.columns([4, 1])
@@ -152,19 +237,21 @@ if st.session_state.annotations:
             if accept_col.button("Accept", key=f"accept_{index}", use_container_width=True):
                 save_undo_point()
                 st.session_state.annotations[index]["status"] = "accepted"
+                record_feedback(st.session_state.analysis_id, index, "accept", item["label"])
                 st.rerun()
             if reject_col.button("Reject", key=f"reject_{index}", use_container_width=True):
-                save_undo_point()
-                st.session_state.annotations[index]["status"] = "rejected"
-                st.rerun()
+                st.session_state.reject_target = index
             if edit_col.button("Save label", key=f"save_{index}"):
                 if edited_label.strip():
                     save_undo_point()
                     st.session_state.annotations[index]["label"] = edited_label.strip()
                     st.session_state.annotations[index]["status"] = "edited"
+                    record_feedback(st.session_state.analysis_id, index, "edit", edited_label.strip())
                     st.rerun()
                 else:
                     st.warning("The label cannot be empty.")
+    if st.session_state.reject_target is not None:
+        reject_dialog(st.session_state.reject_target)
 elif st.session_state.source_text:
     st.info("No suggestions with sufficiently clear evidence were found.")
 
