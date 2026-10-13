@@ -21,6 +21,8 @@ streamlit run streamlit_app.py
 
 The app highlights the full passage, provides a color legend, and lets the reader accept, reject, or edit each suggestion. Rejecting opens an optional reason dialog; decisions and reasons are saved to the local SQLite database. Undo is available for the latest change. Add the work title and author to save accepted themes and metaphors to the persistent Favorites page. The Groq model is `openai/gpt-oss-20b` by default; override it with `GROQ_MODEL`.
 
+Create an account or sign in to keep favorites private to that account. Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes. Accounts are local to this app database; this MVP does not include email verification or password reset. Favorites saved by earlier versions without accounts remain unassigned and are not automatically shown to a new account.
+
 The passage is sent to Groq for analysis. Avoid personal data and submit only text you have the right to use. For hosted deployments, provide `GROQ_API_KEY` as an environment variable or through the host's secrets manager. Streamlit reads `GROQ_API_KEY` from Streamlit Secrets as well.
 
 Groq docs: [Chat Completions](https://console.groq.com/docs/text-chat), [Structured Outputs](https://console.groq.com/docs/structured-outputs), and [available models](https://console.groq.com/docs/models).

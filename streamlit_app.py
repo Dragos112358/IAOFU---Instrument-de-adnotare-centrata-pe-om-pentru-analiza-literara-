@@ -15,7 +15,16 @@ ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
 from ai.groq_client import AnnotationError, annotate_with_groq
-from storage import add_favorite, delete_favorite, get_favorites, initialize_store, record_feedback, update_favorite
+from storage import (
+    add_favorite,
+    authenticate,
+    create_account,
+    delete_favorite,
+    get_favorites,
+    initialize_store,
+    record_feedback,
+    update_favorite,
+)
 
 THEME_PALETTE = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fecdd3", "#ddd6fe", "#fed7aa", "#a5f3fc", "#fbcfe8"]
 CATEGORY_COLORS = {"metaphor": "#e9d5ff", "emotion": "#fecaca"}
@@ -80,7 +89,9 @@ def initialize_state() -> None:
     defaults = {
         "annotations": [], "source_text": "", "model": "", "undo_stack": [],
         "title": "", "author": "", "analysis_id": "", "reject_target": None,
-        "saved_favorite_id": None,
+        "saved_favorite_id": None, "user_id": None, "user_email": None,
+        "work_title": "", "work_author": "", "literary_passage": "",
+        "auth_email": "", "auth_password": "",
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -111,11 +122,52 @@ def reject_dialog(index: int) -> None:
 initialize_state()
 initialize_store()
 
+if not st.session_state.user_id:
+    st.title("Welcome to LiteraryLens")
+    st.caption("Sign in to keep your own favorites, or create a new account.")
+    auth_mode = st.radio("Account", ["Sign in", "Create account"], horizontal=True)
+    with st.form("auth_form"):
+        email = st.text_input("Email", key="auth_email", autocomplete="email")
+        password = st.text_input("Password", type="password", key="auth_password", autocomplete="current-password" if auth_mode == "Sign in" else "new-password")
+        if auth_mode == "Create account":
+            st.caption("Use at least 10 characters. Passwords are stored as salted hashes.")
+        auth_submitted = st.form_submit_button(auth_mode, type="primary")
+    if auth_submitted:
+        if auth_mode == "Create account":
+            try:
+                user = create_account(email, password)
+            except ValueError as exc:
+                st.error(str(exc))
+            else:
+                st.session_state.user_id = user["id"]
+                st.session_state.user_email = user["email"]
+                st.rerun()
+        else:
+            user = authenticate(email, password)
+            if user is None:
+                st.error("Incorrect email or password.")
+            else:
+                st.session_state.user_id = user["id"]
+                st.session_state.user_email = user["email"]
+                st.rerun()
+    st.stop()
+
+st.sidebar.caption(f"Signed in as {st.session_state.user_email}")
+if st.sidebar.button("Sign out", use_container_width=True):
+    for key, value in {
+        "user_id": None, "user_email": None, "annotations": [], "source_text": "",
+        "title": "", "author": "", "analysis_id": "", "undo_stack": [],
+        "saved_favorite_id": None, "reject_target": None, "work_title": "",
+        "work_author": "", "literary_passage": "", "auth_email": "", "auth_password": "",
+    }.items():
+        st.session_state[key] = value
+    st.rerun()
+
 page = st.sidebar.radio("Page", ["Annotate", "Favorites"], horizontal=True)
 if page == "Favorites":
     st.title("⭐ Favorites")
     st.caption("Saved passages and the themes and metaphors you accepted.")
-    favorites = get_favorites()
+    favorites = get_favorites(st.session_state.user_id)
     if not favorites:
         st.info("You have no saved favorites yet.")
     for favorite in favorites:
@@ -128,21 +180,21 @@ if page == "Favorites":
             metaphors_col.markdown("**Accepted metaphors**")
             metaphors_col.write(", ".join(favorite["metaphors"]) if favorite["metaphors"] else "None")
             if st.button("Remove from favorites", key=f"delete_favorite_{favorite['id']}"):
-                delete_favorite(favorite["id"])
+                delete_favorite(st.session_state.user_id, favorite["id"])
                 if st.session_state.saved_favorite_id == favorite["id"]:
                     st.session_state.saved_favorite_id = None
                 st.rerun()
     st.stop()
 
 with st.form("analyze_form"):
-    title_input = st.text_input("Work title", value=st.session_state.title, placeholder="Title")
-    author_input = st.text_input("Author", value=st.session_state.author, placeholder="Author")
+    title_input = st.text_input("Work title", placeholder="Title", key="work_title")
+    author_input = st.text_input("Author", placeholder="Author", key="work_author")
     text = st.text_area(
         "Literary passage",
-        value=st.session_state.source_text,
         height=180,
         max_chars=12_000,
         placeholder="Paste an English literary passage…",
+        key="literary_passage",
     )
     submitted = st.form_submit_button("Generate suggestions", type="primary")
 
@@ -200,6 +252,7 @@ if st.session_state.annotations:
             st.warning("Accept at least one theme or metaphor before saving this favorite.")
         elif st.session_state.saved_favorite_id:
             update_favorite(
+                st.session_state.user_id,
                 st.session_state.saved_favorite_id,
                 st.session_state.title,
                 st.session_state.author,
@@ -210,7 +263,11 @@ if st.session_state.annotations:
             st.rerun()
         else:
             st.session_state.saved_favorite_id = add_favorite(
-                st.session_state.title, st.session_state.author, accepted_themes, accepted_metaphors
+                st.session_state.user_id,
+                st.session_state.title,
+                st.session_state.author,
+                accepted_themes,
+                accepted_metaphors,
             )
             st.success("Saved to Favorites.")
             st.rerun()
