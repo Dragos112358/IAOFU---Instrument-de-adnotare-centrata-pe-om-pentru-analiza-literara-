@@ -29,7 +29,7 @@ Cu același `.env`, pornește alternativa Streamlit:
 streamlit run streamlit_app.py
 ```
 
-Aceasta păstrează sugestiile și modificările în sesiunea curentă și include acceptare, respingere, editare și undo.
+Aceasta păstrează sugestiile și modificările în sesiunea curentă și include acceptare, respingere, editare și undo. Pasajele sugerate sunt evidențiate în text, cu o legendă de culori pentru teme, metafore și emoții.
 
 Groq documentează [Chat Completions și SDK-ul Python](https://console.groq.com/docs/text-chat), [Structured Outputs](https://console.groq.com/docs/structured-outputs) și [modelele disponibile](https://console.groq.com/docs/models).
 
