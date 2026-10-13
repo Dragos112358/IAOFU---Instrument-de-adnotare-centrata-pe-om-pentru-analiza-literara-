@@ -71,7 +71,7 @@ def highlight_html(text: str, annotations: list[dict]) -> tuple[str, list[tuple[
 
 st.set_page_config(page_title="LiteraryLens", page_icon="📖", layout="wide")
 st.title("📖 LiteraryLens")
-st.caption("IA sugere interpretări. Tu decizi ce păstrezi.")
+st.caption("AI suggests interpretations. You decide what to keep.")
 
 
 def initialize_state() -> None:
@@ -89,13 +89,13 @@ initialize_state()
 
 with st.form("analyze_form"):
     text = st.text_area(
-        "Fragment literar",
+        "Literary passage",
         value=st.session_state.source_text,
         height=180,
         max_chars=12_000,
-        placeholder="Lipește un fragment în limba română…",
+        placeholder="Paste an English literary passage…",
     )
-    submitted = st.form_submit_button("Generează sugestii", type="primary")
+    submitted = st.form_submit_button("Generate suggestions", type="primary")
 
 if submitted:
     try:
@@ -110,8 +110,8 @@ if submitted:
 
 if st.session_state.annotations:
     st.divider()
-    st.subheader("Fragmentul complet")
-    st.caption("Textul este păstrat integral; evidențierea marchează doar pasajele asociate sugestiilor.")
+    st.subheader("Full passage")
+    st.caption("The full text is preserved; highlights mark only passages linked to suggestions.")
     rendered_text, legend = highlight_html(st.session_state.source_text, st.session_state.annotations)
     if legend:
         legend_html = " &nbsp; ".join(
@@ -126,8 +126,8 @@ if st.session_state.annotations:
     )
 
     heading_col, undo_col = st.columns([5, 1])
-    heading_col.subheader("Sugestii IA")
-    heading_col.caption(f"Model: {st.session_state.model} · Încrederea este o estimare, nu o garanție.")
+    heading_col.subheader("AI suggestions")
+    heading_col.caption(f"Model: {st.session_state.model} · Confidence is an estimate, not a guarantee.")
     if undo_col.button("↶ Undo", disabled=not st.session_state.undo_stack, use_container_width=True):
         st.session_state.annotations = st.session_state.undo_stack.pop()
         st.rerun()
@@ -136,36 +136,36 @@ if st.session_state.annotations:
         with st.container(border=True):
             title_col, status_col = st.columns([4, 1])
             title_col.markdown(f"**{item['category'].capitalize()} · {item['label']}**")
-            status = {"pending": "În așteptare", "accepted": "Acceptată", "rejected": "Respinsă", "edited": "Editată"}.get(item["status"], item["status"])
+            status = {"pending": "Pending", "accepted": "Accepted", "rejected": "Rejected", "edited": "Edited"}.get(item["status"], item["status"])
             status_col.caption(status)
             st.markdown(f"> {item['evidence']}")
             st.write(item["explanation"])
-            st.caption(f"Încredere estimată: {item['confidence']:.0%}")
+            st.caption(f"Estimated confidence: {item['confidence']:.0%}")
 
             edit_col, accept_col, reject_col = st.columns([3, 1, 1])
             edited_label = edit_col.text_input(
-                "Etichetă",
+                "Label",
                 value=item["label"],
                 key=f"edit_label_{index}",
                 label_visibility="collapsed",
             )
-            if accept_col.button("Acceptă", key=f"accept_{index}", use_container_width=True):
+            if accept_col.button("Accept", key=f"accept_{index}", use_container_width=True):
                 save_undo_point()
                 st.session_state.annotations[index]["status"] = "accepted"
                 st.rerun()
-            if reject_col.button("Respinge", key=f"reject_{index}", use_container_width=True):
+            if reject_col.button("Reject", key=f"reject_{index}", use_container_width=True):
                 save_undo_point()
                 st.session_state.annotations[index]["status"] = "rejected"
                 st.rerun()
-            if edit_col.button("Salvează eticheta", key=f"save_{index}"):
+            if edit_col.button("Save label", key=f"save_{index}"):
                 if edited_label.strip():
                     save_undo_point()
                     st.session_state.annotations[index]["label"] = edited_label.strip()
                     st.session_state.annotations[index]["status"] = "edited"
                     st.rerun()
                 else:
-                    st.warning("Eticheta nu poate fi goală.")
+                    st.warning("The label cannot be empty.")
 elif st.session_state.source_text:
-    st.info("Nu au fost găsite sugestii cu dovezi suficient de clare.")
+    st.info("No suggestions with sufficiently clear evidence were found.")
 
-st.caption("Fragmentul este trimis către Groq pentru analiză. Evită datele personale și textele pe care nu ai dreptul să le folosești.")
+st.caption("The passage is sent to Groq for analysis. Avoid personal data and use only texts you have the right to submit.")

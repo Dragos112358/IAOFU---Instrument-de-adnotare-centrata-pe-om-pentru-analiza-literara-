@@ -1,4 +1,4 @@
-"""Deterministic Romanian lexical baseline for themes and emotions."""
+"""Deterministic English lexical baseline for themes and emotions."""
 
 from __future__ import annotations
 
@@ -14,19 +14,19 @@ class Rule:
 
 
 RULES = (
-    Rule("theme", "singuratate", ("singurătate", "singuratate", "singur", "izolat", "părăsit", "parasit")),
-    Rule("theme", "iubire", ("iubire", "iubesc", "dragoste", "îndrăgostit", "indragostit", "dor de tine")),
-    Rule("theme", "moarte", ("moarte", "mort", "mormânt", "mormant", "a murit", "sfârșit", "sfarsit")),
-    Rule("theme", "libertate", ("libertate", "liber", "eliberare", "lanțuri", "lanturi")),
-    Rule("emotion", "tristete", ("tristețe", "tristete", "trist", "plânge", "plângea", "plange", "plangea", "lacrimă", "lacrima", "durere")),
-    Rule("emotion", "bucurie", ("bucurie", "fericit", "fericire", "zâmbet", "zambet", "zâmbește", "zambeste", "râde", "rade")),
-    Rule("emotion", "frica", ("frică", "frica", "teamă", "teama", "groază", "groaza", "se teme")),
-    Rule("emotion", "furie", ("furie", "furios", "mânie", "mânia", "manie", "mania", "ură", "ura", "se înfurie", "se infurie")),
+    Rule("theme", "loneliness", ("loneliness", "lonely", "alone", "isolated", "isolation", "abandoned", "solitude")),
+    Rule("theme", "love", ("love", "loved", "loving", "beloved", "affection", "adore", "adored")),
+    Rule("theme", "death", ("death", "dead", "dying", "grave", "funeral", "passed away", "end of life")),
+    Rule("theme", "freedom", ("freedom", "free", "liberation", "unbound", "chains", "unchained")),
+    Rule("emotion", "sadness", ("sadness", "sad", "sorrow", "grief", "cry", "cried", "crying", "tears", "pain", "mourn", "mourning")),
+    Rule("emotion", "joy", ("joy", "happy", "happiness", "smile", "smiled", "smiling", "laugh", "laughed", "laughter", "delighted")),
+    Rule("emotion", "fear", ("fear", "afraid", "scared", "terror", "dread", "frightened", "fearful")),
+    Rule("emotion", "anger", ("anger", "angry", "rage", "furious", "wrath", "hate", "hatred")),
 )
 
 
 def _matches(text: str, phrase: str) -> list[re.Match[str]]:
-    # Boundaries prevent e.g. "mort" matching inside an unrelated longer word.
+    # Boundaries prevent a keyword from matching inside an unrelated longer word.
     pattern = rf"(?<!\w){re.escape(phrase)}(?!\w)"
     return list(re.finditer(pattern, text, flags=re.IGNORECASE))
 
