@@ -1,54 +1,88 @@
-"""Deterministic Romanian lexical baseline for themes and emotions."""
+"""Deterministic English lexical baseline: lemma matching against an external lexicon."""
 
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
+import json
+from functools import lru_cache
+from pathlib import Path
+
+import spacy
+from nltk.corpus import wordnet
+
+LEXICON_PATH = Path(__file__).with_name("lexicon_en.json")
+CONTENT_POS = {"NOUN", "VERB", "ADJ", "ADV"}
 
 
-@dataclass(frozen=True)
-class Rule:
-    category: str
-    label: str
-    phrases: tuple[str, ...]
+@lru_cache(maxsize=1)
+def _nlp():
+    return spacy.load("en_core_web_sm", disable=["ner"])
 
 
-RULES = (
-    Rule("theme", "singuratate", ("singurătate", "singuratate", "singur", "izolat", "părăsit", "parasit")),
-    Rule("theme", "iubire", ("iubire", "iubesc", "dragoste", "îndrăgostit", "indragostit", "dor de tine")),
-    Rule("theme", "moarte", ("moarte", "mort", "mormânt", "mormant", "a murit", "sfârșit", "sfarsit")),
-    Rule("theme", "libertate", ("libertate", "liber", "eliberare", "lanțuri", "lanturi")),
-    Rule("emotion", "tristete", ("tristețe", "tristete", "trist", "plânge", "plângea", "plange", "plangea", "lacrimă", "lacrima", "durere")),
-    Rule("emotion", "bucurie", ("bucurie", "fericit", "fericire", "zâmbet", "zambet", "zâmbește", "zambeste", "râde", "rade")),
-    Rule("emotion", "frica", ("frică", "frica", "teamă", "teama", "groază", "groaza", "se teme")),
-    Rule("emotion", "furie", ("furie", "furios", "mânie", "mânia", "manie", "mania", "ură", "ura", "se înfurie", "se infurie")),
-)
+@lru_cache(maxsize=1)
+def _lexicon() -> dict[str, list[tuple[str, str]]]:
+    raw = json.loads(LEXICON_PATH.read_text(encoding="utf-8"))
+    index: dict[str, list[tuple[str, str]]] = {}
+    for category, labels in raw.items():
+        for label, lemmas in labels.items():
+            for lemma in lemmas:
+                index.setdefault(lemma, []).append((category, label))
+    return index
+
+def _lexname(lemma: str) -> str | None:
+    synsets = wordnet.synsets(lemma, pos=wordnet.NOUN)
+    return synsets[0].lexname() if synsets else None
 
 
-def _matches(text: str, phrase: str) -> list[re.Match[str]]:
-    # Boundaries prevent e.g. "mort" matching inside an unrelated longer word.
-    pattern = rf"(?<!\w){re.escape(phrase)}(?!\w)"
-    return list(re.finditer(pattern, text, flags=re.IGNORECASE))
+def _domains_differ(first: str, second: str) -> bool:
+    a, b = _lexname(first), _lexname(second)
+    return a is not None and b is not None and a != b
 
+def _copular_candidates(doc) -> list[dict[str, object]]:
+    found = []
+    for token in doc:
+        if token.lemma_ != "be":
+            continue
+        subjects = [c for c in token.children if c.dep_ == "nsubj" and c.pos_ in {"NOUN", "PROPN"}]
+        attributes = [c for c in token.children if c.dep_ == "attr" and c.pos_ == "NOUN"]
+        if not subjects or not attributes:
+            continue
+        if not _domains_differ(subjects[0].lemma_, attributes[0].lemma_):
+            continue
+        start = subjects[0].left_edge.idx
+        last = attributes[0].right_edge
+        end = last.idx + len(last.text)
+        found.append({
+            "category": "metaphor",
+            "label": f"{subjects[0].lemma_} is {attributes[0].lemma_}",
+            "start": start,
+            "end": end,
+            "evidence": doc.text[start:end],
+            "explanation": "Copular pattern linking two nouns; a candidate for metaphor, not a confirmed one.",
+            "confidence": 0.25,
+            "status": "pending",
+            "source": "lexicon_baseline",
+        })
+    return found
 
 def annotate(text: str) -> dict[str, object]:
-    """Return deterministic annotations with evidence spans in the input text."""
+    index = _lexicon()
+    doc = _nlp()(text)
     annotations: list[dict[str, object]] = []
-    seen: set[tuple[str, str, int, int]] = set()
-    for rule in RULES:
-        for phrase in rule.phrases:
-            for match in _matches(text, phrase):
-                key = (rule.category, rule.label, match.start(), match.end())
-                if key in seen:
-                    continue
-                seen.add(key)
-                annotations.append({
-                    "category": rule.category,
-                    "label": rule.label,
-                    "start": match.start(),
-                    "end": match.end(),
-                    "evidence": text[match.start():match.end()],
-                    "source": "keyword_baseline",
-                })
-    annotations.sort(key=lambda item: (item["start"], item["end"], item["category"], item["label"]))
+    for token in doc:
+        if token.is_punct or token.pos_ not in CONTENT_POS:
+            continue
+        for category, label in index.get(token.lemma_.lower(), []):
+            annotations.append({
+                "category": category,
+                "label": label,
+                "start": token.idx,
+                "end": token.idx + len(token.text),
+                "evidence": token.text,
+                "explanation": f'The lemma "{token.lemma_}" appears in the {label} lexicon.',
+                "confidence": 0.4,
+                "status": "pending",
+                "source": "lexicon_baseline",
+            })
+    annotations.extend(_copular_candidates(doc))
+    annotations.sort(key=lambda a: (a["start"], a["end"], a["category"], a["label"]))
     return {"text": text, "annotations": annotations}

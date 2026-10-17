@@ -1,0 +1,14 @@
+{
+    "theme": {
+      "loneliness": ["lonely", "alone", "solitude", "abandon", "isolate"],
+      "love": ["love", "beloved", "adore", "devotion", "passion"],
+      "death": ["death", "die", "dead", "grave", "mortal", "perish"],
+      "freedom": ["freedom", "free", "liberty", "chain", "escape"]
+    },
+    "emotion": {
+      "sadness": ["sad", "sorrow", "weep", "cry", "tear", "grief", "mourn"],
+      "joy": ["joy", "happy", "delight", "smile", "laugh"],
+      "fear": ["fear", "afraid", "terror", "dread", "tremble"],
+      "anger": ["anger", "rage", "furious", "wrath", "hate"]
+    }
+  }
