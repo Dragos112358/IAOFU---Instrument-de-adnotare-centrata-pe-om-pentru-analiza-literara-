@@ -36,6 +36,12 @@ from storage import (
 
 THEME_PALETTE = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fecdd3", "#ddd6fe", "#fed7aa", "#a5f3fc", "#fbcfe8"]
 CATEGORY_COLORS = {"metaphor": "#e9d5ff", "emotion": "#fecaca"}
+STATUS_STYLES = {
+    "pending": ("Pending", "#fef3c7", "#92400e"),
+    "accepted": ("Accepted", "#dcfce7", "#166534"),
+    "edited": ("Edited", "#dcfce7", "#166534"),
+    "rejected": ("Rejected", "#fee2e2", "#991b1b"),
+}
 
 XML_EXAMPLE = """<corpus>
   <document id="d1" source="manual">
@@ -334,8 +340,14 @@ if st.session_state.annotations:
         with st.container(border=True):
             title_col, status_col = st.columns([4, 1])
             title_col.markdown(f"**{item['category'].capitalize()} · {item['label']}**")
-            status = {"pending": "Pending", "accepted": "Accepted", "rejected": "Rejected", "edited": "Edited"}.get(item["status"], item["status"])
-            status_col.caption(status)
+            status, background, foreground = STATUS_STYLES.get(
+                item["status"], (item["status"].capitalize(), "#e2e8f0", "#334155")
+            )
+            status_col.markdown(
+                f'<span style="display:inline-block;padding:4px 10px;border-radius:999px;'
+                f'background:{background};color:{foreground};font-size:.82rem;font-weight:700">{html.escape(status)}</span>',
+                unsafe_allow_html=True,
+            )
             st.markdown(f"> {item['evidence']}")
             st.write(item["explanation"])
             st.caption(f"Estimated confidence: {item['confidence']:.0%}")
