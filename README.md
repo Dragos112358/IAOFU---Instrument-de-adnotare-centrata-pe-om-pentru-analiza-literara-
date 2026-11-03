@@ -36,7 +36,7 @@ LiteraryLens analyzes English literary passages and proposes **themes**, **metap
 | **Human review** | Accept, reject (with an optional reason), or edit the label; undo the latest change |
 | **Favorites** | Save a work's accepted themes and metaphors to a personal, persistent list |
 | **Accounts** | Sign up and sign in; favorites are private per account |
-| **Learning** | Accepted, edited, and rejected suggestions become few-shot examples and label-level reranking |
+| **Learning** | Each user's accepted, edited, and rejected suggestions drive personal examples and label-level reranking |
 | **Gold dataset** | Import XML files with inline tags (manually annotated or converted from the VU Amsterdam Metaphor Corpus) |
 | **A/B evaluation** | Each analysis is randomly run with or without learned examples; the Stats page compares both arms |
 | **Satisfaction survey** | A 1–5 star rating plus an optional comment after each analysis |
@@ -135,14 +135,14 @@ Learning has two independent mechanisms, both active only in the **learning** ar
 
 For each category (theme, metaphor, emotion), up to `k = 3` of each of the following are added to the system prompt:
 
-- **GOOD:** the highest-reward accepted or edited suggestions, plus random gold annotations
-- **BAD:** the most recent rejected suggestions
+- **GOOD:** this user's highest-reward accepted or edited suggestions, plus shared random gold annotations
+- **BAD:** this user's most recent rejected suggestions, including the optional rejection reason
 
 The prompt tells the model that these examples are data, come from other passages, and may never be used as evidence.
 
 ### 2. Label-level reranking (`adjust_annotations`)
 
-For each suggested label, the app looks up its history (accepted or edited vs. rejected) and computes a Beta(1,1) posterior mean:
+For each suggested label, the app looks up the signed-in user's history (accepted or edited vs. rejected) and computes a Beta(1,1) posterior mean:
 
 ```
 p = (kept + 1) / (n + 2)
@@ -249,7 +249,7 @@ All data lives in one SQLite file (`storage.py`):
 | `users` | Email (case-insensitive, unique), salt, password hash, hashing scheme |
 | `favorites` | Title, author, accepted themes and metaphors, owner |
 | `suggestions` | Every suggestion with status, final label, reason, reward, and whether examples were used (A/B flag) |
-| `streamlit_feedback` | Append-only log of accept, reject, and edit actions |
+| `streamlit_feedback` | Append-only log of accept, reject, edit, and undo actions, including optional rejection reasons |
 | `gold_annotations` | Imported gold spans with source, document id, text, offsets, category, label |
 | `ratings` | Star ratings and comments per analysis |
 
@@ -307,8 +307,8 @@ The JSONL examples are synthetic demonstrations, not an academic gold standard. 
 - Accounts are local to this app database. There is no email verification or password reset.
 - Annotation is English-only by design.
 - Confidence values are model estimates, not probabilities of correctness.
-- Feedback is logged per suggestion, but not per user in the learning examples, so one user's decisions can influence another's suggestions.
-- The A/B split is random per analysis, not per user.
+- Personal feedback examples and label reranking are scoped to the signed-in user; imported gold annotations are shared across users.
+- A/B statistics aggregate across users, while the A/B split is random per analysis rather than per user.
 - Small samples produce noisy A/B results; interpret early statistics with care.
 - SQLite is suited to a small group of concurrent users, not large-scale deployment.
 

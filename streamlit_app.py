@@ -30,6 +30,7 @@ from storage import (
     initialize_store,
     log_suggestions,
     record_feedback,
+    restore_suggestion,
     save_rating,
     update_favorite,
 )
@@ -39,7 +40,7 @@ CATEGORY_COLORS = {"metaphor": "#e9d5ff", "emotion": "#fecaca"}
 STATUS_STYLES = {
     "pending": ("Pending", "#fef3c7", "#92400e"),
     "accepted": ("Accepted", "#dcfce7", "#166534"),
-    "edited": ("Edited", "#dcfce7", "#166534"),
+    "edited": ("Label updated", "#dcfce7", "#166534"),
     "rejected": ("Rejected", "#fee2e2", "#991b1b"),
 }
 
@@ -172,19 +173,31 @@ def save_undo_point() -> None:
     st.session_state.undo_stack.append(copy.deepcopy(st.session_state.annotations))
 
 
+def undo_last_change() -> None:
+    previous = st.session_state.undo_stack.pop()
+    analysis_id = st.session_state.analysis_id
+    current = st.session_state.annotations
+    for index, (before, after) in enumerate(zip(previous, current)):
+        if before != after:
+            restore_suggestion(analysis_id, index, before)
+    st.session_state.annotations = previous
+
+
 @st.dialog("Reject suggestion")
 def reject_dialog(index: int) -> None:
     item = st.session_state.annotations[index]
     st.write(f"Why are you rejecting **{item['label']}**? (Optional)")
+    st.caption("Your reason is saved to your personal feedback history and may inform future suggestions.")
     reason = st.text_area("Reason", key=f"reject_reason_{st.session_state.analysis_id}_{index}", placeholder="Add an optional reason…")
     confirm_col, cancel_col = st.columns(2)
-    if confirm_col.button("Confirm rejection", type="primary", use_container_width=True):
+    if confirm_col.button("Confirm rejection", type="primary", width="stretch"):
         save_undo_point()
         st.session_state.annotations[index]["status"] = "rejected"
+        st.session_state.annotations[index]["reason"] = reason.strip()
         record_feedback(st.session_state.analysis_id, index, "reject", item["label"], reason.strip())
         st.session_state.reject_target = None
         st.rerun()
-    if cancel_col.button("Cancel", use_container_width=True):
+    if cancel_col.button("Cancel", width="stretch"):
         st.session_state.reject_target = None
         st.rerun()
 
@@ -231,7 +244,7 @@ st.sidebar.markdown(
     f'<div class="ll-profile-email">{safe_email}</div></div></div>',
     unsafe_allow_html=True,
 )
-if st.sidebar.button("Sign out", use_container_width=True):
+if st.sidebar.button("Sign out", width="stretch"):
     for key, value in {
         "user_id": None, "user_email": None, "annotations": [], "source_text": "",
         "title": "", "author": "", "analysis_id": "", "undo_stack": [],
@@ -287,9 +300,9 @@ if page == "Dataset":
     counts, recent = get_gold_overview()
     if counts:
         st.subheader("Overview")
-        st.dataframe(counts, use_container_width=True, hide_index=True)
+        st.dataframe(counts, width="stretch", hide_index=True)
         st.subheader("Latest 50")
-        st.dataframe(recent, use_container_width=True, hide_index=True)
+        st.dataframe(recent, width="stretch", hide_index=True)
     else:
         st.info("No gold annotations yet.")
     st.stop()
@@ -300,12 +313,12 @@ if page == "Stats":
     sugg, rates = get_ab_stats()
     if sugg:
         st.subheader("Reviewed suggestions")
-        st.dataframe(sugg, use_container_width=True, hide_index=True)
+        st.dataframe(sugg, width="stretch", hide_index=True)
     else:
         st.info("No reviewed suggestions yet.")
     if rates:
         st.subheader("Satisfaction ratings")
-        st.dataframe(rates, use_container_width=True, hide_index=True)
+        st.dataframe(rates, width="stretch", hide_index=True)
     st.stop()
 
 with st.form("analyze_form"):
@@ -322,9 +335,9 @@ with st.form("analyze_form"):
 
 if submitted:
     try:
-        examples = build_examples_block() if random.random() < 0.5 else ""  # 50/50 A/B
+        examples = build_examples_block(st.session_state.user_id) if random.random() < 0.5 else ""  # 50/50 A/B
         result = annotate_with_groq(text, examples=examples)
-        annotations = adjust_annotations(result["annotations"]) if examples else result["annotations"]
+        annotations = adjust_annotations(st.session_state.user_id, result["annotations"]) if examples else result["annotations"]
         analysis_id = str(uuid.uuid4())
         st.session_state.title = title_input.strip()
         st.session_state.author = author_input.strip()
@@ -360,8 +373,8 @@ if st.session_state.annotations:
     heading_col, undo_col = st.columns([5, 1])
     heading_col.subheader("AI suggestions")
     heading_col.caption(f"Model: {st.session_state.model} · Confidence is an estimate, not a guarantee.")
-    if undo_col.button("↶ Undo", disabled=not st.session_state.undo_stack, use_container_width=True):
-        st.session_state.annotations = st.session_state.undo_stack.pop()
+    if undo_col.button("↶ Undo", disabled=not st.session_state.undo_stack, width="stretch"):
+        undo_last_change()
         st.rerun()
 
     accepted_themes = list(dict.fromkeys(
@@ -423,19 +436,23 @@ if st.session_state.annotations:
                 key=f"edit_label_{index}",
                 label_visibility="collapsed",
             )
-            if accept_col.button("Accept", key=f"accept_{index}", use_container_width=True):
+            if accept_col.button("Accept", key=f"accept_{index}", width="stretch"):
                 save_undo_point()
                 st.session_state.annotations[index]["status"] = "accepted"
+                st.session_state.annotations[index].pop("reason", None)
                 record_feedback(st.session_state.analysis_id, index, "accept", item["label"])
                 st.rerun()
-            if reject_col.button("Reject", key=f"reject_{index}", use_container_width=True):
+            if reject_col.button("Reject", key=f"reject_{index}", width="stretch"):
                 st.session_state.reject_target = index
             if edit_col.button("Save label", key=f"save_{index}"):
                 if edited_label.strip():
                     save_undo_point()
+                    label_was_changed = edited_label.strip() != item["label"].strip()
+                    action = "edit" if label_was_changed else "accept"
                     st.session_state.annotations[index]["label"] = edited_label.strip()
-                    st.session_state.annotations[index]["status"] = "edited"
-                    record_feedback(st.session_state.analysis_id, index, "edit", edited_label.strip())
+                    st.session_state.annotations[index]["status"] = "edited" if label_was_changed else "accepted"
+                    st.session_state.annotations[index].pop("reason", None)
+                    record_feedback(st.session_state.analysis_id, index, action, edited_label.strip())
                     st.rerun()
                 else:
                     st.warning("The label cannot be empty.")
