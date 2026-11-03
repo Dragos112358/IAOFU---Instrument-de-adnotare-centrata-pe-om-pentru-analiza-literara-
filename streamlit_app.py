@@ -30,12 +30,19 @@ from storage import (
     initialize_store,
     log_suggestions,
     record_feedback,
+    restore_suggestion,
     save_rating,
     update_favorite,
 )
 
 THEME_PALETTE = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fecdd3", "#ddd6fe", "#fed7aa", "#a5f3fc", "#fbcfe8"]
 CATEGORY_COLORS = {"metaphor": "#e9d5ff", "emotion": "#fecaca"}
+STATUS_STYLES = {
+    "pending": ("Pending", "#fef3c7", "#92400e"),
+    "accepted": ("Accepted", "#dcfce7", "#166534"),
+    "edited": ("Label updated", "#dcfce7", "#166534"),
+    "rejected": ("Rejected", "#fee2e2", "#991b1b"),
+}
 
 XML_EXAMPLE = """<corpus>
   <document id="d1" source="manual">
@@ -96,6 +103,55 @@ def highlight_html(text: str, annotations: list[dict]) -> tuple[str, list[tuple[
 
 
 st.set_page_config(page_title="LiteraryLens", page_icon="📖", layout="wide")
+st.markdown("""
+<style>
+[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, #171b26 0%, #111620 100%);
+  border-right: 1px solid rgba(148, 163, 184, .16);
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { margin-bottom: .35rem; }
+[data-testid="stSidebar"] [role="radiogroup"] { gap: .32rem; }
+[data-testid="stSidebar"] [role="radiogroup"] label {
+  padding: .58rem .72rem;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  transition: background .15s ease, border-color .15s ease;
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover {
+  background: rgba(148, 163, 184, .10);
+  border-color: rgba(148, 163, 184, .18);
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
+  background: linear-gradient(100deg, rgba(99, 102, 241, .25), rgba(59, 130, 246, .12));
+  border-color: rgba(129, 140, 248, .42);
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p { color: #eef2ff; font-weight: 700; }
+[data-testid="stSidebar"] [data-testid="stButton"] button {
+  border-radius: 10px;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+[data-testid="stSidebar"] [data-testid="stButton"] button:hover {
+  border-color: rgba(248, 113, 113, .55);
+  background: rgba(127, 29, 29, .18);
+  color: #fecaca;
+}
+.ll-profile {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px; margin: 12px 0 10px;
+  border: 1px solid rgba(148,163,184,.20); border-radius: 14px;
+  background: rgba(255,255,255,.045);
+}
+.ll-avatar {
+  width: 42px; height: 42px; flex: 0 0 42px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg,#818cf8,#4f46e5); color: white;
+  font-weight: 800; font-size: 1rem;
+}
+.ll-profile-label { color: #94a3b8; text-transform: uppercase; letter-spacing: .09em; font-size: .68rem; }
+.ll-profile-email { color: #f1f5f9; font-size: .86rem; font-weight: 650; overflow-wrap: anywhere; }
+.ll-nav-heading { color: #94a3b8; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin: 20px 0 8px; }
+</style>
+""", unsafe_allow_html=True)
 st.title("📖 LiteraryLens")
 st.caption("AI suggests interpretations. You decide what to keep.")
 
@@ -117,19 +173,31 @@ def save_undo_point() -> None:
     st.session_state.undo_stack.append(copy.deepcopy(st.session_state.annotations))
 
 
+def undo_last_change() -> None:
+    previous = st.session_state.undo_stack.pop()
+    analysis_id = st.session_state.analysis_id
+    current = st.session_state.annotations
+    for index, (before, after) in enumerate(zip(previous, current)):
+        if before != after:
+            restore_suggestion(analysis_id, index, before)
+    st.session_state.annotations = previous
+
+
 @st.dialog("Reject suggestion")
 def reject_dialog(index: int) -> None:
     item = st.session_state.annotations[index]
     st.write(f"Why are you rejecting **{item['label']}**? (Optional)")
+    st.caption("Your reason is saved to your personal feedback history and may inform future suggestions.")
     reason = st.text_area("Reason", key=f"reject_reason_{st.session_state.analysis_id}_{index}", placeholder="Add an optional reason…")
     confirm_col, cancel_col = st.columns(2)
-    if confirm_col.button("Confirm rejection", type="primary", use_container_width=True):
+    if confirm_col.button("Confirm rejection", type="primary", width="stretch"):
         save_undo_point()
         st.session_state.annotations[index]["status"] = "rejected"
+        st.session_state.annotations[index]["reason"] = reason.strip()
         record_feedback(st.session_state.analysis_id, index, "reject", item["label"], reason.strip())
         st.session_state.reject_target = None
         st.rerun()
-    if cancel_col.button("Cancel", use_container_width=True):
+    if cancel_col.button("Cancel", width="stretch"):
         st.session_state.reject_target = None
         st.rerun()
 
@@ -167,8 +235,16 @@ if not st.session_state.user_id:
                 st.rerun()
     st.stop()
 
-st.sidebar.caption(f"Signed in as {st.session_state.user_email}")
-if st.sidebar.button("Sign out", use_container_width=True):
+email = st.session_state.user_email or ""
+avatar = html.escape(email[:1].upper() or "U")
+safe_email = html.escape(email)
+st.sidebar.markdown(
+    f'<div class="ll-profile"><div class="ll-avatar">{avatar}</div>'
+    f'<div><div class="ll-profile-label">Signed in as</div>'
+    f'<div class="ll-profile-email">{safe_email}</div></div></div>',
+    unsafe_allow_html=True,
+)
+if st.sidebar.button("Sign out", width="stretch"):
     for key, value in {
         "user_id": None, "user_email": None, "annotations": [], "source_text": "",
         "title": "", "author": "", "analysis_id": "", "undo_stack": [],
@@ -179,7 +255,14 @@ if st.sidebar.button("Sign out", use_container_width=True):
         st.session_state[key] = value
     st.rerun()
 
-page = st.sidebar.radio("Page", ["Annotate", "Favorites", "Dataset", "Stats"])
+st.sidebar.markdown('<div class="ll-nav-heading">Workspace</div>', unsafe_allow_html=True)
+page_icons = {"Annotate": "✍️", "Favorites": "⭐", "Dataset": "🗂️", "Stats": "📊"}
+page = st.sidebar.radio(
+    "Workspace",
+    list(page_icons),
+    format_func=lambda name: f"{page_icons[name]}  {name}",
+    label_visibility="collapsed",
+)
 
 if page == "Favorites":
     st.title("⭐ Favorites")
@@ -217,9 +300,9 @@ if page == "Dataset":
     counts, recent = get_gold_overview()
     if counts:
         st.subheader("Overview")
-        st.dataframe(counts, use_container_width=True, hide_index=True)
+        st.dataframe(counts, width="stretch", hide_index=True)
         st.subheader("Latest 50")
-        st.dataframe(recent, use_container_width=True, hide_index=True)
+        st.dataframe(recent, width="stretch", hide_index=True)
     else:
         st.info("No gold annotations yet.")
     st.stop()
@@ -230,12 +313,12 @@ if page == "Stats":
     sugg, rates = get_ab_stats()
     if sugg:
         st.subheader("Reviewed suggestions")
-        st.dataframe(sugg, use_container_width=True, hide_index=True)
+        st.dataframe(sugg, width="stretch", hide_index=True)
     else:
         st.info("No reviewed suggestions yet.")
     if rates:
         st.subheader("Satisfaction ratings")
-        st.dataframe(rates, use_container_width=True, hide_index=True)
+        st.dataframe(rates, width="stretch", hide_index=True)
     st.stop()
 
 with st.form("analyze_form"):
@@ -252,9 +335,9 @@ with st.form("analyze_form"):
 
 if submitted:
     try:
-        examples = build_examples_block() if random.random() < 0.5 else ""  # 50/50 A/B
+        examples = build_examples_block(st.session_state.user_id) if random.random() < 0.5 else ""  # 50/50 A/B
         result = annotate_with_groq(text, examples=examples)
-        annotations = adjust_annotations(result["annotations"]) if examples else result["annotations"]
+        annotations = adjust_annotations(st.session_state.user_id, result["annotations"]) if examples else result["annotations"]
         analysis_id = str(uuid.uuid4())
         st.session_state.title = title_input.strip()
         st.session_state.author = author_input.strip()
@@ -290,8 +373,8 @@ if st.session_state.annotations:
     heading_col, undo_col = st.columns([5, 1])
     heading_col.subheader("AI suggestions")
     heading_col.caption(f"Model: {st.session_state.model} · Confidence is an estimate, not a guarantee.")
-    if undo_col.button("↶ Undo", disabled=not st.session_state.undo_stack, use_container_width=True):
-        st.session_state.annotations = st.session_state.undo_stack.pop()
+    if undo_col.button("↶ Undo", disabled=not st.session_state.undo_stack, width="stretch"):
+        undo_last_change()
         st.rerun()
 
     accepted_themes = list(dict.fromkeys(
@@ -334,8 +417,14 @@ if st.session_state.annotations:
         with st.container(border=True):
             title_col, status_col = st.columns([4, 1])
             title_col.markdown(f"**{item['category'].capitalize()} · {item['label']}**")
-            status = {"pending": "Pending", "accepted": "Accepted", "rejected": "Rejected", "edited": "Edited"}.get(item["status"], item["status"])
-            status_col.caption(status)
+            status, background, foreground = STATUS_STYLES.get(
+                item["status"], (item["status"].capitalize(), "#e2e8f0", "#334155")
+            )
+            status_col.markdown(
+                f'<span style="display:inline-block;padding:4px 10px;border-radius:999px;'
+                f'background:{background};color:{foreground};font-size:.82rem;font-weight:700">{html.escape(status)}</span>',
+                unsafe_allow_html=True,
+            )
             st.markdown(f"> {item['evidence']}")
             st.write(item["explanation"])
             st.caption(f"Estimated confidence: {item['confidence']:.0%}")
@@ -347,19 +436,23 @@ if st.session_state.annotations:
                 key=f"edit_label_{index}",
                 label_visibility="collapsed",
             )
-            if accept_col.button("Accept", key=f"accept_{index}", use_container_width=True):
+            if accept_col.button("Accept", key=f"accept_{index}", width="stretch"):
                 save_undo_point()
                 st.session_state.annotations[index]["status"] = "accepted"
+                st.session_state.annotations[index].pop("reason", None)
                 record_feedback(st.session_state.analysis_id, index, "accept", item["label"])
                 st.rerun()
-            if reject_col.button("Reject", key=f"reject_{index}", use_container_width=True):
+            if reject_col.button("Reject", key=f"reject_{index}", width="stretch"):
                 st.session_state.reject_target = index
             if edit_col.button("Save label", key=f"save_{index}"):
                 if edited_label.strip():
                     save_undo_point()
+                    label_was_changed = edited_label.strip() != item["label"].strip()
+                    action = "edit" if label_was_changed else "accept"
                     st.session_state.annotations[index]["label"] = edited_label.strip()
-                    st.session_state.annotations[index]["status"] = "edited"
-                    record_feedback(st.session_state.analysis_id, index, "edit", edited_label.strip())
+                    st.session_state.annotations[index]["status"] = "edited" if label_was_changed else "accepted"
+                    st.session_state.annotations[index].pop("reason", None)
+                    record_feedback(st.session_state.analysis_id, index, action, edited_label.strip())
                     st.rerun()
                 else:
                     st.warning("The label cannot be empty.")

@@ -203,6 +203,25 @@ def update_suggestion(analysis_id: str, index: int, action: str, final_label: st
         )
 
 
+def restore_suggestion(analysis_id: str, index: int, annotation: dict) -> None:
+    """Restore the persisted suggestion state when the user undoes a decision."""
+    status = annotation.get("status", "pending")
+    if status not in {"pending", *STATUS.values()}:
+        return
+    final_label = None if status == "pending" else annotation.get("label")
+    reason = annotation.get("reason", "") if status == "rejected" else ""
+    reward_by_status = {"pending": 0.0, "accepted": 1.0, "edited": 0.5, "rejected": -1.0}
+    with _connect() as db:
+        db.execute(
+            "UPDATE suggestions SET status=?, final_label=?, reason=?, reward=? WHERE analysis_id=? AND annotation_index=?",
+            (status, final_label, reason, reward_by_status[status], analysis_id, index),
+        )
+        db.execute(
+            "INSERT INTO streamlit_feedback (analysis_id, annotation_index, action, label, reason, created_at) VALUES (?, ?, 'undo', ?, ?, ?)",
+            (analysis_id, index, annotation.get("label", ""), reason, datetime.now(timezone.utc).isoformat()),
+        )
+
+
 def save_rating(user_id: str, analysis_id: str, stars: int, comment: str = "") -> None:
     with _connect() as db:
         db.execute(
@@ -211,35 +230,46 @@ def save_rating(user_id: str, analysis_id: str, stars: int, comment: str = "") -
         )
 
 
-def build_examples_block(k: int = 3) -> str:
-    """Few-shot block: gold + accepted examples as GOOD, rejected ones as BAD."""
+def build_examples_block(user_id: str, k: int = 3) -> str:
+    """Build personal feedback examples plus shared gold annotations."""
     lines: list[str] = []
+
+    def quoted(value: object, limit: int = 600) -> str:
+        return json.dumps(str(value or "")[:limit], ensure_ascii=False)
+
     with _connect() as db:
         for cat in ("theme", "metaphor", "emotion"):
             good = db.execute(
                 "SELECT evidence, COALESCE(final_label, label) AS label FROM suggestions "
-                "WHERE category=? AND status IN ('accepted','edited') AND evidence IS NOT NULL "
-                "ORDER BY reward DESC, created_at DESC LIMIT ?", (cat, k)).fetchall()
+                "WHERE user_id=? AND category=? AND status IN ('accepted','edited') AND evidence IS NOT NULL "
+                "ORDER BY reward DESC, created_at DESC LIMIT ?", (user_id, cat, k)).fetchall()
             gold = db.execute(
                 "SELECT span AS evidence, label FROM gold_annotations WHERE category=? ORDER BY RANDOM() LIMIT ?",
                 (cat, k)).fetchall()
             bad = db.execute(
-                "SELECT evidence, label FROM suggestions WHERE category=? AND status='rejected' AND evidence IS NOT NULL "
-                "ORDER BY created_at DESC LIMIT ?", (cat, k)).fetchall()
-            lines += [f'GOOD {cat}: "{r["evidence"]}" -> {r["label"]}' for r in [*good, *gold]]
-            lines += [f'BAD {cat} (rejected by users): "{r["evidence"]}" -> {r["label"]}' for r in bad]
+                "SELECT evidence, label, reason FROM suggestions WHERE user_id=? AND category=? AND status='rejected' AND evidence IS NOT NULL "
+                "ORDER BY created_at DESC LIMIT ?", (user_id, cat, k)).fetchall()
+            lines += [
+                f"GOOD {cat}: evidence={quoted(r['evidence'])}; label={quoted(r['label'], 160)}"
+                for r in [*good, *gold]
+            ]
+            lines += [
+                f"BAD {cat}: evidence={quoted(r['evidence'])}; label={quoted(r['label'], 160)}; "
+                f"annotator_rejection_reason={quoted(r['reason'], 300)}"
+                for r in bad
+            ]
     return "\n".join(lines)
 
 
-def adjust_annotations(annotations: list[dict], min_n: int = 5) -> list[dict]:
-    """Rerank/filter using each label's historical acceptance (Beta(1,1) posterior mean)."""
+def adjust_annotations(user_id: str, annotations: list[dict], min_n: int = 5) -> list[dict]:
+    """Rerank/filter using this user's label history (Beta(1,1) posterior mean)."""
     out = []
     with _connect() as db:
         for a in annotations:
             r = db.execute(
                 f"SELECT COUNT(*) AS n, SUM(status IN {KEPT}) AS kept FROM suggestions "
-                "WHERE category=? AND LOWER(label)=LOWER(?) AND status!='pending'",
-                (a["category"], a["label"]),
+                "WHERE user_id=? AND category=? AND LOWER(label)=LOWER(?) AND status!='pending'",
+                (user_id, a["category"], a["label"]),
             ).fetchone()
             n, kept = r["n"] or 0, r["kept"] or 0
             if n >= min_n:

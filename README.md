@@ -15,6 +15,7 @@ LiteraryLens analyzes English literary passages and proposes **themes**, **metap
 - [Learning from feedback](#learning-from-feedback)
 - [Gold datasets (XML)](#gold-datasets-xml)
 - [Evaluation](#evaluation)
+- [Unit tests](#unit-tests)
 - [Configuration](#configuration)
 - [Data model](#data-model)
 - [Flask alternative](#flask-alternative)
@@ -33,10 +34,10 @@ LiteraryLens analyzes English literary passages and proposes **themes**, **metap
 | **Annotation** | Themes, metaphors, and emotions with evidence quotes, short explanations, and estimated confidence |
 | **Grounded evidence** | Every quote is verified against the source text; suggestions with invented evidence are discarded |
 | **Highlighting** | Full passage rendered with color highlights and a legend (one color per theme, fixed colors for metaphors and emotions) |
-| **Human review** | Accept, reject (with an optional reason), or edit the label; undo the latest change |
+| **Human review** | Accept, reject (with an optional reason), or update a label; undo the latest change |
 | **Favorites** | Save a work's accepted themes and metaphors to a personal, persistent list |
 | **Accounts** | Sign up and sign in; favorites are private per account |
-| **Learning** | Accepted, edited, and rejected suggestions become few-shot examples and label-level reranking |
+| **Learning** | Each user's accepted, edited, and rejected suggestions drive personal examples and label-level reranking |
 | **Gold dataset** | Import XML files with inline tags (manually annotated or converted from the VU Amsterdam Metaphor Corpus) |
 | **A/B evaluation** | Each analysis is randomly run with or without learned examples; the Stats page compares both arms |
 | **Satisfaction survey** | A 1–5 star rating plus an optional comment after each analysis |
@@ -68,13 +69,20 @@ flowchart LR
 
 ## Quick start
 
-**Requirements:** Python 3.10+ and a [Groq API key](https://console.groq.com/keys).
+**Requirements:** Python 3.11+ and a [Groq API key](https://console.groq.com/keys). Current Streamlit releases support Python 3.11 and newer.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
+```
+
+On macOS, if `python3 --version` is older than 3.11, install a supported version with Homebrew and use its versioned command to create the environment:
+
+```bash
+brew install python@3.12
+python3.12 -m venv .venv
 ```
 
 Add your key to `.env`:
@@ -103,7 +111,7 @@ The sidebar has four pages. You must sign in or create an account first (passwor
 4. For each suggestion card you can:
    - **Accept** it.
    - **Reject** it. A dialog asks for an optional reason.
-   - **Edit** the label and click **Save label**.
+   - Change the label and click **Save label**. The status becomes **Label updated**. If the label is unchanged, saving counts as **Accepted**.
    - Click **↶ Undo** to revert the latest change.
 5. Click **⭐ Save to Favorites** to store the accepted themes and metaphors. Saving again updates the same favorite.
 6. Rate the suggestions (1–5 stars, optional comment).
@@ -128,14 +136,14 @@ Learning has two independent mechanisms, both active only in the **learning** ar
 
 For each category (theme, metaphor, emotion), up to `k = 3` of each of the following are added to the system prompt:
 
-- **GOOD:** the highest-reward accepted or edited suggestions, plus random gold annotations
-- **BAD:** the most recent rejected suggestions
+- **GOOD:** this user's highest-reward accepted or edited suggestions, plus shared random gold annotations
+- **BAD:** this user's most recent rejected suggestions, including the optional rejection reason
 
 The prompt tells the model that these examples are data, come from other passages, and may never be used as evidence.
 
 ### 2. Label-level reranking (`adjust_annotations`)
 
-For each suggested label, the app looks up its history (accepted or edited vs. rejected) and computes a Beta(1,1) posterior mean:
+For each suggested label, the app looks up the signed-in user's history (accepted or edited vs. rejected) and computes a Beta(1,1) posterior mean:
 
 ```
 p = (kept + 1) / (n + 2)
@@ -176,10 +184,10 @@ The **Dataset** page imports XML with inline tags. Allowed tags: `<theme>`, `<me
 
 ### Converting the VU Amsterdam Metaphor Corpus
 
-`convert_vuamc.py` converts the VUAMC (TEI XML) into the format above. Obtain the corpus separately and check its license before use.
+`Convert_vuamc.py` converts the VUAMC (TEI XML) into the format above. Obtain the corpus separately and check its license before use.
 
 ```bash
-python convert_vuamc.py VUAMC.xml gold.xml
+python Convert_vuamc.py VUAMC.xml gold.xml
 ```
 
 Then upload `gold.xml` on the **Dataset** page.
@@ -223,6 +231,14 @@ Evaluation is **user-based**. There is no automatic accuracy score against a fix
 
 All results can be exported straight from the SQLite database (see [Data model](#data-model)).
 
+## Unit tests
+
+The 13 unit tests cover keyword matching and evidence offsets, evaluation metrics, account validation, favorite ownership, personal feedback examples, undo and reward restoration, user-scoped label reranking, and XML import/replacement. They use Python's standard library and a temporary SQLite database, so they do not need a Groq API key or a running Streamlit server.
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -242,7 +258,7 @@ All data lives in one SQLite file (`storage.py`):
 | `users` | Email (case-insensitive, unique), salt, password hash, hashing scheme |
 | `favorites` | Title, author, accepted themes and metaphors, owner |
 | `suggestions` | Every suggestion with status, final label, reason, reward, and whether examples were used (A/B flag) |
-| `streamlit_feedback` | Append-only log of accept, reject, and edit actions |
+| `streamlit_feedback` | Append-only log of accept, reject, edit, and undo actions, including optional rejection reasons |
 | `gold_annotations` | Imported gold spans with source, document id, text, offsets, category, label |
 | `ratings` | Star ratings and comments per analysis |
 
@@ -275,9 +291,10 @@ The JSONL examples are synthetic demonstrations, not an academic gold standard. 
 ├── storage.py           # SQLite: accounts, favorites, feedback, rewards, gold data, A/B stats
 ├── ai/
 │   └── groq_client.py   # Groq call, JSON schema, evidence validation
-├── convert_vuamc.py     # VUAMC (TEI XML) → inline-tag XML for the Dataset page
+├── Convert_vuamc.py     # VUAMC (TEI XML) → inline-tag XML for the Dataset page
 ├── app.py, templates/   # Flask alternative
 ├── baseline/            # Deterministic keyword baseline and evaluation
+├── tests/               # Unit tests for baseline, evaluation, and storage
 ├── data/
 │   ├── demo/            # English development and test examples
 │   └── literarylens.sqlite3   # Created at runtime
@@ -300,8 +317,8 @@ The JSONL examples are synthetic demonstrations, not an academic gold standard. 
 - Accounts are local to this app database. There is no email verification or password reset.
 - Annotation is English-only by design.
 - Confidence values are model estimates, not probabilities of correctness.
-- Feedback is logged per suggestion, but not per user in the learning examples, so one user's decisions can influence another's suggestions.
-- The A/B split is random per analysis, not per user.
+- Personal feedback examples and label reranking are scoped to the signed-in user; imported gold annotations are shared across users.
+- A/B statistics aggregate across users, while the A/B split is random per analysis rather than per user.
 - Small samples produce noisy A/B results; interpret early statistics with care.
 - SQLite is suited to a small group of concurrent users, not large-scale deployment.
 
