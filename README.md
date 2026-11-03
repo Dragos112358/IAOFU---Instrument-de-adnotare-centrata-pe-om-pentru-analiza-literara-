@@ -15,6 +15,7 @@ LiteraryLens analyzes English literary passages and proposes **themes**, **metap
 - [Learning from feedback](#learning-from-feedback)
 - [Gold datasets (XML)](#gold-datasets-xml)
 - [Evaluation](#evaluation)
+- [Unit tests](#unit-tests)
 - [Configuration](#configuration)
 - [Data model](#data-model)
 - [Flask alternative](#flask-alternative)
@@ -33,7 +34,7 @@ LiteraryLens analyzes English literary passages and proposes **themes**, **metap
 | **Annotation** | Themes, metaphors, and emotions with evidence quotes, short explanations, and estimated confidence |
 | **Grounded evidence** | Every quote is verified against the source text; suggestions with invented evidence are discarded |
 | **Highlighting** | Full passage rendered with color highlights and a legend (one color per theme, fixed colors for metaphors and emotions) |
-| **Human review** | Accept, reject (with an optional reason), or edit the label; undo the latest change |
+| **Human review** | Accept, reject (with an optional reason), or update a label; undo the latest change |
 | **Favorites** | Save a work's accepted themes and metaphors to a personal, persistent list |
 | **Accounts** | Sign up and sign in; favorites are private per account |
 | **Learning** | Each user's accepted, edited, and rejected suggestions drive personal examples and label-level reranking |
@@ -110,7 +111,7 @@ The sidebar has four pages. You must sign in or create an account first (passwor
 4. For each suggestion card you can:
    - **Accept** it.
    - **Reject** it. A dialog asks for an optional reason.
-   - **Edit** the label and click **Save label**.
+   - Change the label and click **Save label**. The status becomes **Label updated**. If the label is unchanged, saving counts as **Accepted**.
    - Click **↶ Undo** to revert the latest change.
 5. Click **⭐ Save to Favorites** to store the accepted themes and metaphors. Saving again updates the same favorite.
 6. Rate the suggestions (1–5 stars, optional comment).
@@ -230,6 +231,14 @@ Evaluation is **user-based**. There is no automatic accuracy score against a fix
 
 All results can be exported straight from the SQLite database (see [Data model](#data-model)).
 
+## Unit tests
+
+The 13 unit tests cover keyword matching and evidence offsets, evaluation metrics, account validation, favorite ownership, personal feedback examples, undo and reward restoration, user-scoped label reranking, and XML import/replacement. They use Python's standard library and a temporary SQLite database, so they do not need a Groq API key or a running Streamlit server.
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -285,6 +294,7 @@ The JSONL examples are synthetic demonstrations, not an academic gold standard. 
 ├── Convert_vuamc.py     # VUAMC (TEI XML) → inline-tag XML for the Dataset page
 ├── app.py, templates/   # Flask alternative
 ├── baseline/            # Deterministic keyword baseline and evaluation
+├── tests/               # Unit tests for baseline, evaluation, and storage
 ├── data/
 │   ├── demo/            # English development and test examples
 │   └── literarylens.sqlite3   # Created at runtime
