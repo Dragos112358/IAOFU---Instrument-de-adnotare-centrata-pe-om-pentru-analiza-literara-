@@ -68,13 +68,20 @@ flowchart LR
 
 ## Quick start
 
-**Requirements:** Python 3.10+ and a [Groq API key](https://console.groq.com/keys).
+**Requirements:** Python 3.11+ and a [Groq API key](https://console.groq.com/keys). Current Streamlit releases support Python 3.11 and newer.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
+```
+
+On macOS, if `python3 --version` is older than 3.11, install a supported version with Homebrew and use its versioned command to create the environment:
+
+```bash
+brew install python@3.12
+python3.12 -m venv .venv
 ```
 
 Add your key to `.env`:
@@ -176,10 +183,10 @@ The **Dataset** page imports XML with inline tags. Allowed tags: `<theme>`, `<me
 
 ### Converting the VU Amsterdam Metaphor Corpus
 
-`convert_vuamc.py` converts the VUAMC (TEI XML) into the format above. Obtain the corpus separately and check its license before use.
+`Convert_vuamc.py` converts the VUAMC (TEI XML) into the format above. Obtain the corpus separately and check its license before use.
 
 ```bash
-python convert_vuamc.py VUAMC.xml gold.xml
+python Convert_vuamc.py VUAMC.xml gold.xml
 ```
 
 Then upload `gold.xml` on the **Dataset** page.
@@ -275,7 +282,7 @@ The JSONL examples are synthetic demonstrations, not an academic gold standard. 
 ├── storage.py           # SQLite: accounts, favorites, feedback, rewards, gold data, A/B stats
 ├── ai/
 │   └── groq_client.py   # Groq call, JSON schema, evidence validation
-├── convert_vuamc.py     # VUAMC (TEI XML) → inline-tag XML for the Dataset page
+├── Convert_vuamc.py     # VUAMC (TEI XML) → inline-tag XML for the Dataset page
 ├── app.py, templates/   # Flask alternative
 ├── baseline/            # Deterministic keyword baseline and evaluation
 ├── data/
