@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import html
+import random
 import re
 import uuid
 from pathlib import Path
@@ -17,17 +18,31 @@ load_dotenv(ROOT / ".env")
 from ai.groq_client import AnnotationError, annotate_with_groq
 from storage import (
     add_favorite,
+    adjust_annotations,
     authenticate,
+    build_examples_block,
     create_account,
     delete_favorite,
+    get_ab_stats,
     get_favorites,
+    get_gold_overview,
+    import_gold_xml,
     initialize_store,
+    log_suggestions,
     record_feedback,
+    save_rating,
     update_favorite,
 )
 
 THEME_PALETTE = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fecdd3", "#ddd6fe", "#fed7aa", "#a5f3fc", "#fbcfe8"]
 CATEGORY_COLORS = {"metaphor": "#e9d5ff", "emotion": "#fecaca"}
+
+XML_EXAMPLE = """<corpus>
+  <document id="d1" source="manual">
+    Time is a <metaphor label="time is a thief">thief that steals our youth</metaphor>,
+    and the poem is full of <theme label="mortality">quiet dread</theme>.
+  </document>
+</corpus>"""
 
 
 def highlight_html(text: str, annotations: list[dict]) -> tuple[str, list[tuple[str, str, str]]]:
@@ -91,7 +106,7 @@ def initialize_state() -> None:
         "title": "", "author": "", "analysis_id": "", "reject_target": None,
         "saved_favorite_id": None, "user_id": None, "user_email": None,
         "work_title": "", "work_author": "", "literary_passage": "",
-        "auth_email": "", "auth_password": "",
+        "auth_email": "", "auth_password": "", "rated_analysis_id": None,
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -159,11 +174,13 @@ if st.sidebar.button("Sign out", use_container_width=True):
         "title": "", "author": "", "analysis_id": "", "undo_stack": [],
         "saved_favorite_id": None, "reject_target": None, "work_title": "",
         "work_author": "", "literary_passage": "", "auth_email": "", "auth_password": "",
+        "rated_analysis_id": None,
     }.items():
         st.session_state[key] = value
     st.rerun()
 
-page = st.sidebar.radio("Page", ["Annotate", "Favorites"], horizontal=True)
+page = st.sidebar.radio("Page", ["Annotate", "Favorites", "Dataset", "Stats"])
+
 if page == "Favorites":
     st.title("⭐ Favorites")
     st.caption("Saved passages and the themes and metaphors you accepted.")
@@ -186,6 +203,41 @@ if page == "Favorites":
                 st.rerun()
     st.stop()
 
+if page == "Dataset":
+    st.title("🗂️ Annotated dataset")
+    st.caption("Gold annotations used as examples for the AI. Upload an XML file with inline tags.")
+    st.code(XML_EXAMPLE, language="xml")
+    uploaded = st.file_uploader("XML file", type=["xml"])
+    if uploaded and st.button("Import", type="primary"):
+        try:
+            n = import_gold_xml(uploaded.getvalue(), default_source=uploaded.name)
+            st.success(f"Imported {n} annotations.")
+        except ValueError as exc:
+            st.error(str(exc))
+    counts, recent = get_gold_overview()
+    if counts:
+        st.subheader("Overview")
+        st.dataframe(counts, use_container_width=True, hide_index=True)
+        st.subheader("Latest 50")
+        st.dataframe(recent, use_container_width=True, hide_index=True)
+    else:
+        st.info("No gold annotations yet.")
+    st.stop()
+
+if page == "Stats":
+    st.title("📊 Evaluation")
+    st.caption("Users randomly get suggestions with or without learned examples (A/B).")
+    sugg, rates = get_ab_stats()
+    if sugg:
+        st.subheader("Reviewed suggestions")
+        st.dataframe(sugg, use_container_width=True, hide_index=True)
+    else:
+        st.info("No reviewed suggestions yet.")
+    if rates:
+        st.subheader("Satisfaction ratings")
+        st.dataframe(rates, use_container_width=True, hide_index=True)
+    st.stop()
+
 with st.form("analyze_form"):
     title_input = st.text_input("Work title", placeholder="Title", key="work_title")
     author_input = st.text_input("Author", placeholder="Author", key="work_author")
@@ -200,16 +252,20 @@ with st.form("analyze_form"):
 
 if submitted:
     try:
-        result = annotate_with_groq(text)
+        examples = build_examples_block() if random.random() < 0.5 else ""  # 50/50 A/B
+        result = annotate_with_groq(text, examples=examples)
+        annotations = adjust_annotations(result["annotations"]) if examples else result["annotations"]
+        analysis_id = str(uuid.uuid4())
         st.session_state.title = title_input.strip()
         st.session_state.author = author_input.strip()
         st.session_state.source_text = result["text"]
-        st.session_state.annotations = result["annotations"]
+        st.session_state.annotations = annotations
         st.session_state.model = result["model"]
         st.session_state.undo_stack = []
-        st.session_state.analysis_id = str(uuid.uuid4())
+        st.session_state.analysis_id = analysis_id
         st.session_state.saved_favorite_id = None
         st.session_state.reject_target = None
+        log_suggestions(st.session_state.user_id, analysis_id, annotations, result["model"], bool(examples))
         st.rerun()
     except AnnotationError as exc:
         st.error(str(exc))
@@ -309,6 +365,19 @@ if st.session_state.annotations:
                     st.warning("The label cannot be empty.")
     if st.session_state.reject_target is not None:
         reject_dialog(st.session_state.reject_target)
+
+    if st.session_state.rated_analysis_id != st.session_state.analysis_id:
+        st.divider()
+        with st.form("rating_form"):
+            st.subheader("How useful were these suggestions?")
+            stars = st.radio("Rating", [1, 2, 3, 4, 5], index=3, horizontal=True)
+            comment = st.text_area("Comment (optional)")
+            if st.form_submit_button("Submit rating"):
+                save_rating(st.session_state.user_id, st.session_state.analysis_id, stars, comment)
+                st.session_state.rated_analysis_id = st.session_state.analysis_id
+                st.rerun()
+    else:
+        st.success("Thanks for your feedback!")
 elif st.session_state.source_text:
     st.info("No suggestions with sufficiently clear evidence were found.")
 
