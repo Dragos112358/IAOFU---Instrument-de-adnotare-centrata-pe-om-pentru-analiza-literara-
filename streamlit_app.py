@@ -102,6 +102,55 @@ def highlight_html(text: str, annotations: list[dict]) -> tuple[str, list[tuple[
 
 
 st.set_page_config(page_title="LiteraryLens", page_icon="📖", layout="wide")
+st.markdown("""
+<style>
+[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, #171b26 0%, #111620 100%);
+  border-right: 1px solid rgba(148, 163, 184, .16);
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { margin-bottom: .35rem; }
+[data-testid="stSidebar"] [role="radiogroup"] { gap: .32rem; }
+[data-testid="stSidebar"] [role="radiogroup"] label {
+  padding: .58rem .72rem;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  transition: background .15s ease, border-color .15s ease;
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover {
+  background: rgba(148, 163, 184, .10);
+  border-color: rgba(148, 163, 184, .18);
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
+  background: linear-gradient(100deg, rgba(99, 102, 241, .25), rgba(59, 130, 246, .12));
+  border-color: rgba(129, 140, 248, .42);
+}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p { color: #eef2ff; font-weight: 700; }
+[data-testid="stSidebar"] [data-testid="stButton"] button {
+  border-radius: 10px;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+[data-testid="stSidebar"] [data-testid="stButton"] button:hover {
+  border-color: rgba(248, 113, 113, .55);
+  background: rgba(127, 29, 29, .18);
+  color: #fecaca;
+}
+.ll-profile {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px; margin: 12px 0 10px;
+  border: 1px solid rgba(148,163,184,.20); border-radius: 14px;
+  background: rgba(255,255,255,.045);
+}
+.ll-avatar {
+  width: 42px; height: 42px; flex: 0 0 42px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg,#818cf8,#4f46e5); color: white;
+  font-weight: 800; font-size: 1rem;
+}
+.ll-profile-label { color: #94a3b8; text-transform: uppercase; letter-spacing: .09em; font-size: .68rem; }
+.ll-profile-email { color: #f1f5f9; font-size: .86rem; font-weight: 650; overflow-wrap: anywhere; }
+.ll-nav-heading { color: #94a3b8; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin: 20px 0 8px; }
+</style>
+""", unsafe_allow_html=True)
 st.title("📖 LiteraryLens")
 st.caption("AI suggests interpretations. You decide what to keep.")
 
@@ -173,7 +222,15 @@ if not st.session_state.user_id:
                 st.rerun()
     st.stop()
 
-st.sidebar.caption(f"Signed in as {st.session_state.user_email}")
+email = st.session_state.user_email or ""
+avatar = html.escape(email[:1].upper() or "U")
+safe_email = html.escape(email)
+st.sidebar.markdown(
+    f'<div class="ll-profile"><div class="ll-avatar">{avatar}</div>'
+    f'<div><div class="ll-profile-label">Signed in as</div>'
+    f'<div class="ll-profile-email">{safe_email}</div></div></div>',
+    unsafe_allow_html=True,
+)
 if st.sidebar.button("Sign out", use_container_width=True):
     for key, value in {
         "user_id": None, "user_email": None, "annotations": [], "source_text": "",
@@ -185,7 +242,14 @@ if st.sidebar.button("Sign out", use_container_width=True):
         st.session_state[key] = value
     st.rerun()
 
-page = st.sidebar.radio("Page", ["Annotate", "Favorites", "Dataset", "Stats"])
+st.sidebar.markdown('<div class="ll-nav-heading">Workspace</div>', unsafe_allow_html=True)
+page_icons = {"Annotate": "✍️", "Favorites": "⭐", "Dataset": "🗂️", "Stats": "📊"}
+page = st.sidebar.radio(
+    "Workspace",
+    list(page_icons),
+    format_func=lambda name: f"{page_icons[name]}  {name}",
+    label_visibility="collapsed",
+)
 
 if page == "Favorites":
     st.title("⭐ Favorites")
