@@ -83,6 +83,10 @@ def initialize_store() -> None:
             created_at TEXT NOT NULL,
             PRIMARY KEY (analysis_id, annotation_index)
         )""")
+        suggestion_columns = {row["name"] for row in db.execute("PRAGMA table_info(suggestions)")}
+        if "source" not in suggestion_columns:
+            db.execute("ALTER TABLE suggestions ADD COLUMN source TEXT")
+
         db.execute("""CREATE TABLE IF NOT EXISTS ratings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id TEXT, analysis_id TEXT, stars INTEGER, comment TEXT, created_at TEXT
@@ -187,9 +191,9 @@ def log_suggestions(user_id: str, analysis_id: str, annotations: list[dict], mod
         for i, a in enumerate(annotations):
             db.execute(
                 "INSERT OR REPLACE INTO suggestions (analysis_id, annotation_index, user_id, model, category, label, "
-                "evidence, explanation, confidence, used_examples, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "evidence, explanation, confidence, used_examples, created_at, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (analysis_id, i, user_id, model, a["category"], a["label"], a.get("evidence"),
-                 a.get("explanation"), a.get("confidence"), int(used_examples), now),
+                 a.get("explanation"), a.get("confidence"), int(used_examples), now, a.get("source")),
             )
 
 
@@ -322,3 +326,13 @@ def get_ab_stats() -> tuple[list[dict], list[dict]]:
             FROM ratings r JOIN (SELECT DISTINCT analysis_id, used_examples FROM suggestions) s
             ON s.analysis_id = r.analysis_id GROUP BY s.used_examples""").fetchall()
     return [dict(r) for r in sugg], [dict(r) for r in rates]
+
+def get_source_stats() -> list[dict]:
+    with _connect() as db:
+        rows = db.execute(f"""SELECT COALESCE(source, 'unknown') AS source, category,
+            COUNT(*) AS reviewed,
+            SUM(status IN {KEPT}) AS kept,
+            ROUND(100.0 * SUM(status IN {KEPT}) / COUNT(*), 1) AS acceptance_pct
+            FROM suggestions WHERE status != 'pending'
+            GROUP BY COALESCE(source, 'unknown'), category ORDER BY 1, 2""").fetchall()
+    return [dict(r) for r in rows]

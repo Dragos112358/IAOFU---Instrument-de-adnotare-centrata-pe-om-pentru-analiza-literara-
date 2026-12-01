@@ -11,6 +11,7 @@ from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
+from ai.labels import normalize
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
@@ -32,6 +33,7 @@ from storage import (
     record_feedback,
     save_rating,
     update_favorite,
+    get_source_stats,
 )
 from baseline import annotate as annotate_baseline
 from fusion import merge
@@ -240,6 +242,11 @@ if page == "Stats":
         st.dataframe(rates, use_container_width=True, hide_index=True)
     st.stop()
 
+    source_stats = get_source_stats()
+    if source_stats:
+        st.subheader("Acceptance by source")
+        st.dataframe(source_stats, use_container_width=True, hide_index=True)
+
 with st.form("analyze_form"):
     title_input = st.text_input("Work title", placeholder="Title", key="work_title")
     author_input = st.text_input("Author", placeholder="Author", key="work_author")
@@ -358,14 +365,17 @@ if st.session_state.annotations:
             if reject_col.button("Reject", key=f"reject_{index}", use_container_width=True):
                 st.session_state.reject_target = index
             if edit_col.button("Save label", key=f"save_{index}"):
-                if edited_label.strip():
-                    save_undo_point()
-                    st.session_state.annotations[index]["label"] = edited_label.strip()
-                    st.session_state.annotations[index]["status"] = "edited"
-                    record_feedback(st.session_state.analysis_id, index, "edit", edited_label.strip())
-                    st.rerun()
+                new_label = edited_label.strip()
+                if item["category"] != "metaphor":
+                    new_label = normalize(item["category"], new_label)
+                if not new_label:
+                    st.warning("Use a non-empty label from the closed list for themes and emotions.")
                 else:
-                    st.warning("The label cannot be empty.")
+                    save_undo_point()
+                    st.session_state.annotations[index]["label"] = new_label
+                    st.session_state.annotations[index]["status"] = "edited"
+                    record_feedback(st.session_state.analysis_id, index, "edit", new_label)
+                    st.rerun()
     if st.session_state.reject_target is not None:
         reject_dialog(st.session_state.reject_target)
 

@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
-from ai.labels import EMOTIONS, THEMES
+from ai.labels import EMOTIONS, THEMES, normalize
 
 from groq import Groq
 
 
 MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 MAX_TEXT_LENGTH = 12_000
+CHUNK_CHARS = 1500
 
 ANNOTATION_SCHEMA: dict[str, Any] = {
     "type": "object",

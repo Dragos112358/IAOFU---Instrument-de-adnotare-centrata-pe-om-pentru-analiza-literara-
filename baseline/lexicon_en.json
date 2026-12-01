@@ -1,14 +1,31 @@
 {
-    "theme": {
-      "loneliness": ["lonely", "alone", "solitude", "abandon", "isolate"],
-      "love": ["love", "beloved", "adore", "devotion", "passion"],
-      "death": ["death", "die", "dead", "grave", "mortal", "perish"],
-      "freedom": ["freedom", "free", "liberty", "chain", "escape"]
-    },
-    "emotion": {
-      "sadness": ["sad", "sorrow", "weep", "cry", "tear", "grief", "mourn"],
-      "joy": ["joy", "happy", "delight", "smile", "laugh"],
-      "fear": ["fear", "afraid", "terror", "dread", "tremble"],
-      "anger": ["anger", "rage", "furious", "wrath", "hate"]
-    }
+  "theme": {
+    "loneliness": ["lonely", "alone", "solitude", "abandon", "isolate", "desolate"],
+    "love": ["love", "beloved", "adore", "devotion", "passion", "affection"],
+    "death": ["death", "die", "dead", "grave", "mortal", "mortality", "perish", "corpse", "funeral"],
+    "freedom": ["freedom", "free", "liberty", "chain", "escape", "captive", "liberate"],
+    "time": ["time", "hour", "year", "season", "eternity", "clock"],
+    "nature": ["tree", "forest", "river", "mountain", "sea", "ocean", "flower", "sky", "meadow", "bird"],
+    "war": ["war", "battle", "soldier", "army", "weapon", "enemy", "siege"],
+    "identity": ["identity", "self", "mask", "disguise", "stranger"],
+    "memory": ["memory", "remember", "recall", "forget", "nostalgia", "remembrance", "reminisce"],
+    "faith": ["faith", "prayer", "pray", "soul", "heaven", "divine", "sacred", "church"],
+    "family": ["family", "mother", "father", "sister", "brother", "daughter", "son", "parent", "child"],
+    "beauty": ["beauty", "beautiful", "lovely", "graceful", "radiant", "exquisite"],
+    "justice": ["justice", "law", "judge", "trial", "crime", "punish", "innocent", "guilty"],
+    "growth": ["growth", "bloom", "flourish", "mature", "blossom", "sprout"],
+    "marriage": ["marriage", "wife", "husband", "wed", "wedding", "bride", "groom", "marry", "spouse", "suitor"],
+    "wealth": ["fortune", "wealth", "rich", "money", "gold", "estate", "income", "inheritance", "poverty"],
+    "social class": ["class", "aristocrat", "nobility", "gentry", "servant", "peasant", "rank", "status", "lord"]
+  },
+  "emotion": {
+    "sadness": ["sad", "sorrow", "weep", "cry", "tear", "grief", "mourn"],
+    "joy": ["joy", "happy", "delight", "smile", "laugh"],
+    "fear": ["fear", "afraid", "terror", "dread", "tremble"],
+    "anger": ["anger", "rage", "furious", "wrath", "hate"],
+    "trust": ["trust", "loyal", "loyalty", "confide", "reliable"],
+    "surprise": ["surprise", "astonish", "amaze", "shock", "startle"],
+    "disgust": ["disgust", "revolting", "repulse", "loathe", "nauseate"],
+    "anticipation": ["anticipate", "await", "eager", "hope", "impatient"]
   }
+}
