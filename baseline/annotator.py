@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 """Deterministic English lexical baseline: lemma matching against an external lexicon."""
+=======
+"""Deterministic English lexical baseline for themes and emotions."""
+>>>>>>> origin/main
 
 from __future__ import annotations
 
@@ -13,6 +17,7 @@ LEXICON_PATH = Path(__file__).with_name("lexicon_en.json")
 CONTENT_POS = {"NOUN", "VERB", "ADJ", "ADV"}
 
 
+<<<<<<< HEAD
 @lru_cache(maxsize=1)
 def _nlp():
     return spacy.load("en_core_web_sm", disable=["ner"])
@@ -27,6 +32,24 @@ def _lexicon() -> dict[str, list[tuple[str, str]]]:
             for lemma in lemmas:
                 index.setdefault(lemma, []).append((category, label))
     return index
+=======
+RULES = (
+    Rule("theme", "loneliness", ("loneliness", "lonely", "alone", "isolated", "isolation", "abandoned", "solitude")),
+    Rule("theme", "love", ("love", "loved", "loving", "beloved", "affection", "adore", "adored")),
+    Rule("theme", "death", ("death", "dead", "dying", "grave", "funeral", "passed away", "end of life")),
+    Rule("theme", "freedom", ("freedom", "free", "liberation", "unbound", "chains", "unchained")),
+    Rule("emotion", "sadness", ("sadness", "sad", "sorrow", "grief", "cry", "cried", "crying", "tears", "pain", "mourn", "mourning")),
+    Rule("emotion", "joy", ("joy", "happy", "happiness", "smile", "smiled", "smiling", "laugh", "laughed", "laughter", "delighted")),
+    Rule("emotion", "fear", ("fear", "afraid", "scared", "terror", "dread", "frightened", "fearful")),
+    Rule("emotion", "anger", ("anger", "angry", "rage", "furious", "wrath", "hate", "hatred")),
+)
+
+
+def _matches(text: str, phrase: str) -> list[re.Match[str]]:
+    # Boundaries prevent a keyword from matching inside an unrelated longer word.
+    pattern = rf"(?<!\w){re.escape(phrase)}(?!\w)"
+    return list(re.finditer(pattern, text, flags=re.IGNORECASE))
+>>>>>>> origin/main
 
 def _lexname(lemma: str) -> str | None:
     synsets = wordnet.synsets(lemma, pos=wordnet.NOUN)
