@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 """Deterministic English lexical baseline: lemma matching against an external lexicon."""
-=======
-"""Deterministic English lexical baseline for themes and emotions."""
->>>>>>> origin/main
 
 from __future__ import annotations
 
@@ -17,11 +13,28 @@ LEXICON_PATH = Path(__file__).with_name("lexicon_en.json")
 CONTENT_POS = {"NOUN", "VERB", "ADJ", "ADV"}
 
 
-<<<<<<< HEAD
 @lru_cache(maxsize=1)
 def _nlp():
-    return spacy.load("en_core_web_sm", disable=["ner"])
+    return spacy.load("en_core_web_sm")
 
+HYPERNYM_MIN_DEPTH = 3
+
+
+@lru_cache(maxsize=4096)
+def _noun_synsets(lemma: str) -> frozenset:
+    return frozenset(wordnet.synsets(lemma, pos=wordnet.NOUN))
+
+
+@lru_cache(maxsize=4096)
+def _ancestors(lemma: str) -> frozenset:
+    """Toate sensurile substantivului, plus strămoșii lor suficient de specifici."""
+    return frozenset(
+        h
+        for synset in _noun_synsets(lemma)
+        for path in synset.hypernym_paths()
+        for h in path
+        if h.min_depth() >= HYPERNYM_MIN_DEPTH
+    )
 
 @lru_cache(maxsize=1)
 def _lexicon() -> dict[str, list[tuple[str, str]]]:
@@ -32,44 +45,53 @@ def _lexicon() -> dict[str, list[tuple[str, str]]]:
             for lemma in lemmas:
                 index.setdefault(lemma, []).append((category, label))
     return index
-=======
-RULES = (
-    Rule("theme", "loneliness", ("loneliness", "lonely", "alone", "isolated", "isolation", "abandoned", "solitude")),
-    Rule("theme", "love", ("love", "loved", "loving", "beloved", "affection", "adore", "adored")),
-    Rule("theme", "death", ("death", "dead", "dying", "grave", "funeral", "passed away", "end of life")),
-    Rule("theme", "freedom", ("freedom", "free", "liberation", "unbound", "chains", "unchained")),
-    Rule("emotion", "sadness", ("sadness", "sad", "sorrow", "grief", "cry", "cried", "crying", "tears", "pain", "mourn", "mourning")),
-    Rule("emotion", "joy", ("joy", "happy", "happiness", "smile", "smiled", "smiling", "laugh", "laughed", "laughter", "delighted")),
-    Rule("emotion", "fear", ("fear", "afraid", "scared", "terror", "dread", "frightened", "fearful")),
-    Rule("emotion", "anger", ("anger", "angry", "rage", "furious", "wrath", "hate", "hatred")),
-)
 
-
-def _matches(text: str, phrase: str) -> list[re.Match[str]]:
-    # Boundaries prevent a keyword from matching inside an unrelated longer word.
-    pattern = rf"(?<!\w){re.escape(phrase)}(?!\w)"
-    return list(re.finditer(pattern, text, flags=re.IGNORECASE))
->>>>>>> origin/main
+def _is_hyponym_related(first: str, second: str) -> bool:
+    """True dacă oricare sens al unuia e hiponim/hipernim al oricărui sens al celuilalt."""
+    return bool(_noun_synsets(second) & _ancestors(first)) or bool(
+        _noun_synsets(first) & _ancestors(second)
+    )
 
 def _lexname(lemma: str) -> str | None:
     synsets = wordnet.synsets(lemma, pos=wordnet.NOUN)
     return synsets[0].lexname() if synsets else None
 
 
-def _domains_differ(first: str, second: str) -> bool:
-    a, b = _lexname(first), _lexname(second)
-    return a is not None and b is not None and a != b
+def _domains_differ(first: str, second: str, first_lexname: str | None = None) -> bool:
+    a = first_lexname or _lexname(first)
+    b = _lexname(second)
+    if a is None or b is None:
+        return False
+    if _is_hyponym_related(first, second):
+        return False
+    return a != b
+
+COPULAR_LEMMAS = {"be", "become", "seem", "remain"}
+
+ENT_LEXNAME = {
+    "PERSON": "noun.person",
+    "GPE": "noun.location",
+    "LOC": "noun.location",
+    "FAC": "noun.location",
+    "ORG": "noun.group",
+}
 
 def _copular_candidates(doc) -> list[dict[str, object]]:
     found = []
     for token in doc:
-        if token.lemma_ != "be":
+        if token.lemma_ not in COPULAR_LEMMAS:
             continue
         subjects = [c for c in token.children if c.dep_ == "nsubj" and c.pos_ in {"NOUN", "PROPN"}]
         attributes = [c for c in token.children if c.dep_ == "attr" and c.pos_ == "NOUN"]
         if not subjects or not attributes:
             continue
-        if not _domains_differ(subjects[0].lemma_, attributes[0].lemma_):
+        subject = subjects[0]
+        override = None
+        if subject.pos_ == "PROPN" and _lexname(subject.lemma_) is None:
+            override = ENT_LEXNAME.get(subject.ent_type_)
+            if override is None:
+                continue
+        if not _domains_differ(subject.lemma_, attributes[0].lemma_, override):
             continue
         start = subjects[0].left_edge.idx
         last = attributes[0].right_edge
