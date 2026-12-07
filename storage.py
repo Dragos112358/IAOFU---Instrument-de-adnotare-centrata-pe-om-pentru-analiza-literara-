@@ -316,9 +316,21 @@ def get_ab_stats() -> tuple[list[dict], list[dict]]:
             SUM(category='metaphor' AND status IN {KEPT}) AS metaphors_kept,
             SUM(category='theme' AND status IN {KEPT}) AS themes_kept,
             ROUND(AVG(reward), 2) AS mean_reward
-            FROM suggestions WHERE status != 'pending' GROUP BY used_examples""").fetchall()
+            FROM suggestions WHERE status != 'pending'
+            AND COALESCE(model, '') NOT IN (
+                'spaCy en_core_web_sm + WordNet',
+                'spaCy en_core_web_sm + Porter stemmer + WordNet'
+            ) GROUP BY used_examples""").fetchall()
         rates = db.execute("""SELECT CASE s.used_examples WHEN 1 THEN 'with examples (learning)' ELSE 'baseline' END AS variant,
             COUNT(*) AS ratings, ROUND(AVG(r.stars), 2) AS avg_stars
             FROM ratings r JOIN (SELECT DISTINCT analysis_id, used_examples FROM suggestions) s
-            ON s.analysis_id = r.analysis_id GROUP BY s.used_examples""").fetchall()
+            ON s.analysis_id = r.analysis_id
+            WHERE s.analysis_id IN (
+                SELECT analysis_id FROM suggestions
+                WHERE COALESCE(model, '') NOT IN (
+                    'spaCy en_core_web_sm + WordNet',
+                    'spaCy en_core_web_sm + Porter stemmer + WordNet'
+                )
+            )
+            GROUP BY s.used_examples""").fetchall()
     return [dict(r) for r in sugg], [dict(r) for r in rates]

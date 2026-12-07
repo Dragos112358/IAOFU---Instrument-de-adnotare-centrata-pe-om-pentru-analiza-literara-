@@ -1,14 +1,31 @@
 {
-    "theme": {
-      "loneliness": ["lonely", "alone", "solitude", "abandon", "isolate"],
-      "love": ["love", "beloved", "adore", "devotion", "passion"],
-      "death": ["death", "die", "dead", "grave", "mortal", "perish"],
-      "freedom": ["freedom", "free", "liberty", "chain", "escape"]
-    },
-    "emotion": {
-      "sadness": ["sad", "sorrow", "weep", "cry", "tear", "grief", "mourn"],
-      "joy": ["joy", "happy", "delight", "smile", "laugh"],
-      "fear": ["fear", "afraid", "terror", "dread", "tremble"],
-      "anger": ["anger", "rage", "furious", "wrath", "hate"]
-    }
+  "theme": {
+    "loneliness": ["loneliness", "lonely", "alone", "solitude", "isolate", "abandon", "forsake", "solitary", "deserted", "isolation"],
+    "love": ["love", "beloved", "adore", "devotion", "passion", "affection", "cherish", "romance", "intimacy", "heart"],
+    "death": ["death", "die", "dead", "grave", "mortal", "perish", "burial", "corpse", "mortality", "funeral"],
+    "freedom": ["freedom", "free", "liberty", "liberate", "escape", "unchain", "emancipate", "independence", "captive", "oppression"],
+    "time": ["time", "hour", "moment", "eternity", "age", "season", "past", "future", "century", "decade"],
+    "nature": ["nature", "forest", "river", "flower", "tree", "ocean", "mountain", "earth", "sky", "leaf"],
+    "war": ["war", "battle", "fight", "soldier", "enemy", "weapon", "conflict", "army", "wound", "invasion"],
+    "identity": ["identity", "self", "name", "belong", "define", "stranger", "mirror", "become", "individuality", "selfhood"],
+    "memory": ["memory", "remember", "recall", "forget", "reminisce", "recollection", "remembrance", "memorize", "nostalgia", "childhood"],
+    "faith": ["faith", "believe", "prayer", "pray", "religion", "sacred", "holy", "worship", "divine", "spiritual"],
+    "family": ["family", "mother", "father", "child", "parent", "kin", "brother", "sister", "kinship", "sibling"],
+    "beauty": ["beauty", "beautiful", "lovely", "gorgeous", "grace", "radiant", "elegant", "loveliness", "elegance", "splendor"],
+    "justice": ["justice", "judge", "law", "right", "fair", "equality", "punish", "court", "fairness", "injustice"],
+    "growth": ["growth", "grow", "mature", "develop", "transform", "blossom", "evolve", "flourish", "progress", "renewal"],
+    "marriage": ["marriage", "marry", "wedding", "bride", "groom", "spouse", "vow", "union", "divorce", "husband"],
+    "wealth": ["wealth", "rich", "fortune", "gold", "treasure", "poverty", "poor", "money", "prosperity", "affluent"],
+    "social class": ["class", "caste", "noble", "peasant", "servant", "aristocrat", "rank", "privilege", "hierarchy", "aristocracy"]
+  },
+  "emotion": {
+    "joy": ["joy", "happy", "delight", "smile", "laugh", "cheerful", "rejoice", "pleased", "glad", "happiness"],
+    "sadness": ["sadness", "sad", "sorrow", "weep", "cry", "grief", "mourn", "melancholy", "misery", "bereave"],
+    "fear": ["fear", "afraid", "terror", "dread", "tremble", "frighten", "panic", "anxious", "horror", "terrified"],
+    "anger": ["anger", "rage", "furious", "wrath", "hate", "angry", "resent", "fury", "irritate", "resentment"],
+    "trust": ["trust", "confidence", "rely", "loyal", "loyalty", "faithful", "depend", "secure", "reliable", "security"],
+    "surprise": ["surprise", "astonish", "amaze", "wonder", "startle", "shock", "unexpected", "marvel", "astonishment", "startled"],
+    "disgust": ["disgust", "repulse", "nauseate", "revolt", "loathe", "vile", "gross", "sicken", "repulsion", "abhorrent"],
+    "anticipation": ["anticipation", "anticipate", "expect", "await", "hope", "eager", "predict", "foresee", "prepare", "suspense"]
   }
+}

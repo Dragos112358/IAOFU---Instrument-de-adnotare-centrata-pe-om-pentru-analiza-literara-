@@ -1,4 +1,4 @@
-"""Minimal Streamlit UI for Groq-backed LiteraryLens annotations."""
+"""Streamlit UI for local NLP and optional Groq-backed LiteraryLens annotations."""
 
 from __future__ import annotations
 
@@ -99,16 +99,17 @@ def highlight_html(text: str, annotations: list[dict]) -> tuple[str, list[tuple[
 
 st.set_page_config(page_title="LiteraryLens", page_icon="📖", layout="wide")
 st.title("📖 LiteraryLens")
-st.caption("AI suggests interpretations. You decide what to keep.")
+st.caption("Stem-based local NLP suggests themes, emotions, and metaphors. You decide what to keep; Groq is optional.")
 
 
 def initialize_state() -> None:
     defaults = {
-        "annotations": [], "source_text": "", "model": "", "undo_stack": [],
+        "annotations": [], "candidate_passages": [], "source_text": "", "model": "", "undo_stack": [],
         "title": "", "author": "", "analysis_id": "", "reject_target": None,
         "saved_favorite_id": None, "user_id": None, "user_email": None,
         "work_title": "", "work_author": "", "literary_passage": "",
         "auth_email": "", "auth_password": "", "rated_analysis_id": None,
+        "annotation_warnings": [],
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -173,10 +174,12 @@ st.sidebar.caption(f"Signed in as {st.session_state.user_email}")
 if st.sidebar.button("Sign out", use_container_width=True):
     for key, value in {
         "user_id": None, "user_email": None, "annotations": [], "source_text": "",
+        "candidate_passages": [],
         "title": "", "author": "", "analysis_id": "", "undo_stack": [],
         "saved_favorite_id": None, "reject_target": None, "work_title": "",
         "work_author": "", "literary_passage": "", "auth_email": "", "auth_password": "",
         "rated_analysis_id": None,
+        "annotation_warnings": [],
     }.items():
         st.session_state[key] = value
     st.rerun()
@@ -228,7 +231,7 @@ if page == "Dataset":
 
 if page == "Stats":
     st.title("📊 Evaluation")
-    st.caption("Users randomly get suggestions with or without learned examples (A/B).")
+    st.caption("Groq analyses are randomly run with or without learned examples (A/B). Local-baseline reviews are not included in this comparison.")
     sugg, rates = get_ab_stats()
     if sugg:
         st.subheader("Reviewed suggestions")
@@ -241,6 +244,11 @@ if page == "Stats":
     st.stop()
 
 with st.form("analyze_form"):
+    engine = st.selectbox(
+        "Suggestion engine",
+        ["Local stem-based NLP", "Groq LLM"],
+        help="The local pipeline suggests themes and emotions from a stemmed lexicon and metaphors from curated concept pairs, WordNet, and grammar rules. It needs no API key.",
+    )
     title_input = st.text_input("Work title", placeholder="Title", key="work_title")
     author_input = st.text_input("Author", placeholder="Author", key="work_author")
     text = st.text_area(
@@ -254,23 +262,41 @@ with st.form("analyze_form"):
 
 if submitted:
     try:
-        examples = build_examples_block() if random.random() < 0.5 else ""  # 50/50 A/B
-        result = annotate_with_groq(text, examples=examples)
-        result["annotations"] = merge(result["annotations"], annotate_baseline(text)["annotations"])
-        annotations = adjust_annotations(result["annotations"]) if examples else result["annotations"]
+        if not text.strip():
+            raise AnnotationError("Enter a text passage.")
+        if engine == "Local stem-based NLP":
+            result = annotate_baseline(text)
+            result["model"] = "spaCy en_core_web_sm + Porter stemmer + metaphor lexicon + optional WordNet"
+            annotations = result["annotations"]
+            used_examples = False
+        else:
+            examples = build_examples_block() if random.random() < 0.5 else ""  # 50/50 A/B
+            result = annotate_with_groq(text, examples=examples)
+            result["candidate_passages"] = []
+            try:
+                local_result = annotate_baseline(text)
+                result["annotations"] = merge(result["annotations"], local_result["annotations"])
+                result["warnings"] = local_result.get("warnings", [])
+                result["candidate_passages"] = local_result.get("candidate_passages", [])
+            except RuntimeError as baseline_error:
+                result["warnings"] = [str(baseline_error)]
+            annotations = adjust_annotations(result["annotations"]) if examples else result["annotations"]
+            used_examples = bool(examples)
         analysis_id = str(uuid.uuid4())
         st.session_state.title = title_input.strip()
         st.session_state.author = author_input.strip()
         st.session_state.source_text = result["text"]
+        st.session_state.candidate_passages = result.get("candidate_passages", [])
         st.session_state.annotations = annotations
         st.session_state.model = result["model"]
+        st.session_state.annotation_warnings = result.get("warnings", [])
         st.session_state.undo_stack = []
         st.session_state.analysis_id = analysis_id
         st.session_state.saved_favorite_id = None
         st.session_state.reject_target = None
-        log_suggestions(st.session_state.user_id, analysis_id, annotations, result["model"], bool(examples))
+        log_suggestions(st.session_state.user_id, analysis_id, annotations, result["model"], used_examples)
         st.rerun()
-    except AnnotationError as exc:
+    except (AnnotationError, RuntimeError) as exc:
         st.error(str(exc))
 
 if st.session_state.annotations:
@@ -290,9 +316,36 @@ if st.session_state.annotations:
         unsafe_allow_html=True,
     )
 
+    if st.session_state.candidate_passages:
+        st.subheader("Extracted passages")
+        st.caption("The local pipeline selects lines or sentences by stem matches, then assigns supported themes and emotions from the lexicon.")
+        for passage in st.session_state.candidate_passages:
+            with st.container(border=True):
+                st.markdown(f"> {html.escape(passage['text'])}")
+                if passage["themes"]:
+                    labels = "; ".join(
+                        f"{item['label']} — evidence: {', '.join(item['evidence'])}"
+                        for item in passage["themes"]
+                    )
+                    st.markdown(f"**Themes:** {html.escape(labels)}")
+                if passage["emotions"]:
+                    labels = "; ".join(
+                        f"{item['label']} — evidence: {', '.join(item['evidence'])}"
+                        for item in passage["emotions"]
+                    )
+                    st.markdown(f"**Emotions:** {html.escape(labels)}")
+
     heading_col, undo_col = st.columns([5, 1])
-    heading_col.subheader("AI suggestions")
-    heading_col.caption(f"Model: {st.session_state.model} · Confidence is an estimate, not a guarantee.")
+    heading_col.subheader("Suggestions")
+    heading_col.caption(f"Engine: {st.session_state.model} · Scores are review aids, not calibrated probabilities.")
+    if (
+        st.session_state.model.startswith("spaCy")
+        and not any(item["category"] == "metaphor" for item in st.session_state.annotations)
+    ):
+        st.info(
+            "No metaphor candidate matched the local rules in this passage. This does not mean the passage has no metaphors; "
+            "the rule-based detector cannot recognize every literary expression. Try a different excerpt or select Groq LLM."
+        )
     if undo_col.button("↶ Undo", disabled=not st.session_state.undo_stack, use_container_width=True):
         st.session_state.annotations = st.session_state.undo_stack.pop()
         st.rerun()
@@ -341,7 +394,15 @@ if st.session_state.annotations:
             status_col.caption(status)
             st.markdown(f"> {item['evidence']}")
             st.write(item["explanation"])
-            st.caption(f"Estimated confidence: {item['confidence']:.0%}")
+            if "context_score" in item:
+                st.caption(
+                    f"Context relevance: {item['context_score']:.0%} (minimum 30%). "
+                    f"Baseline confidence is fixed at {item['confidence']:.0%}."
+                )
+            elif item.get("source") == "wordnet_rule_baseline":
+                st.caption(f"Metaphor candidate score: fixed at {item['confidence']:.0%}; human review is required.")
+            else:
+                st.caption(f"Estimated confidence: {item['confidence']:.0%}")
 
             edit_col, accept_col, reject_col = st.columns([3, 1, 1])
             edited_label = edit_col.text_input(
@@ -381,7 +442,13 @@ if st.session_state.annotations:
                 st.rerun()
     else:
         st.success("Thanks for your feedback!")
-elif st.session_state.source_text:
+for warning in st.session_state.annotation_warnings:
+    st.warning(warning)
+
+if not st.session_state.annotations and st.session_state.source_text:
     st.info("No suggestions with sufficiently clear evidence were found.")
 
-st.caption("The passage is sent to Groq for analysis. Avoid personal data and use only texts you have the right to submit.")
+if st.session_state.model == "spaCy en_core_web_sm + Porter stemmer + WordNet":
+    st.caption("The local stem-based spaCy + WordNet pipeline processed this passage on this computer.")
+elif st.session_state.model:
+    st.caption("This passage was sent to Groq for analysis. Avoid personal data and submit only text you have the right to use.")
