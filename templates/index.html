@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="ro">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LiteraryLens — AI-assisted literary annotation</title>
+  <title>LiteraryLens — adnotare asistată de IA</title>
   <style>
     :root { color-scheme: light; font-family: system-ui, sans-serif; color: #1e293b; background: #f4f6fb; }
     body { max-width: 1100px; margin: 0 auto; padding: 32px 18px; }
@@ -23,20 +23,20 @@
 </head>
 <body>
   <h1>LiteraryLens</h1>
-  <p class="sub">AI suggests. The reader decides.</p>
+  <p class="sub">IA propune. Cititorul decide.</p>
   {% with messages = get_flashed_messages() %}{% for message in messages %}<div class="flash">{{ message }}</div>{% endfor %}{% endwith %}
   <section class="panel">
     <form method="post" action="{{ url_for('analyze') }}">
-      <label for="text"><strong>Literary passage</strong></label>
-      <textarea id="text" name="text" maxlength="12000" required placeholder="Paste an English passage here (up to 12,000 characters)…">{{ analysis.text if analysis else text|default('') }}</textarea>
-      <p class="small">The text will be sent to Groq for analysis. Avoid entering personal data.</p>
-      <button type="submit">Generate suggestions</button>
+      <label for="text"><strong>Fragment literar</strong></label>
+      <textarea id="text" name="text" maxlength="12000" required placeholder="Lipește aici un fragment (maxim 12.000 de caractere)…">{{ analysis.text if analysis else text|default('') }}</textarea>
+      <p class="small">Textul va fi trimis către Groq pentru analiză. Evită să introduci date personale.</p>
+      <button type="submit">Generează sugestii</button>
     </form>
   </section>
   {% if analysis %}
     <section>
-      <h2>AI suggestions</h2>
-      <p class="small">Model: {{ analysis.model }} · Review each interpretation; the confidence score does not guarantee correctness.</p>
+      <h2>Sugestii IA</h2>
+      <p class="small">Model: {{ analysis.model }} · Revizuiește fiecare interpretare; scorul de încredere nu garantează corectitudinea.</p>
       {% if analysis.annotations %}
         <div class="grid">
         {% for item in analysis.annotations %}
@@ -45,23 +45,23 @@
             <h3>{{ item.label }}</h3>
             <blockquote>{{ item.evidence }}</blockquote>
             <p>{{ item.explanation }}</p>
-            <p class="small">Estimated confidence: {{ (item.confidence * 100)|round|int }}%</p>
-            <p class="status {{ item.status }}">{{ {'pending':'Pending','accepted':'Accepted','rejected':'Rejected','edited':'Edited'}[item.status] }}</p>
+            <p class="small">Încredere estimată: {{ (item.confidence * 100)|round|int }}%</p>
+            <p class="status {{ item.status }}">{{ {'pending':'În așteptare','accepted':'Acceptată','rejected':'Respinsă','edited':'Editată'}[item.status] }}</p>
             <form method="post" action="{{ url_for('annotation_action', annotation_index=loop.index0) }}">
-              <label class="small">Edit label</label>
+              <label class="small">Editează eticheta</label>
               <input type="text" name="label" value="{{ item.label }}" maxlength="120">
-              <button class="secondary" type="submit" name="action" value="edit">Save edit</button>
+              <button class="secondary" type="submit" name="action" value="edit">Salvează editarea</button>
             </form>
             <div class="actions">
-              <form method="post" action="{{ url_for('annotation_action', annotation_index=loop.index0) }}"><button type="submit" name="action" value="accept">Accept</button></form>
-              <form method="post" action="{{ url_for('annotation_action', annotation_index=loop.index0) }}"><button class="danger" type="submit" name="action" value="reject">Reject</button></form>
+              <form method="post" action="{{ url_for('annotation_action', annotation_index=loop.index0) }}"><button type="submit" name="action" value="accept">Acceptă</button></form>
+              <form method="post" action="{{ url_for('annotation_action', annotation_index=loop.index0) }}"><button class="danger" type="submit" name="action" value="reject">Respinge</button></form>
             </div>
           </article>
         {% endfor %}
         </div>
-        <form method="post" action="{{ url_for('undo') }}"><button class="secondary" type="submit">Undo last change</button></form>
+        <form method="post" action="{{ url_for('undo') }}"><button class="secondary" type="submit">Anulează ultima modificare</button></form>
       {% else %}
-        <p>The model found no suggestions with sufficiently clear evidence.</p>
+        <p>Modelul nu a găsit sugestii cu dovezi suficient de clare.</p>
       {% endif %}
     </section>
   {% endif %}

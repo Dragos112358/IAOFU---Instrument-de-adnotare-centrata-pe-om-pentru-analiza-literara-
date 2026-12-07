@@ -84,11 +84,11 @@ def analyze():
 def annotation_action(annotation_index: int):
     analysis = current_analysis()
     if not analysis or annotation_index >= len(analysis["annotations"]):
-        flash("This suggestion is no longer available.", "error")
+        flash("Sugestia nu mai este disponibilă.", "error")
         return redirect(url_for("index"))
     action = request.form.get("action", "")
     if action not in {"accept", "reject", "edit"}:
-        flash("Unknown action.", "error")
+        flash("Acțiune necunoscută.", "error")
         return redirect(url_for("index"))
     annotations = analysis["annotations"]
     history = analysis["history"]
@@ -97,7 +97,7 @@ def annotation_action(annotation_index: int):
     original_label = annotation["label"]
     final_label = request.form.get("label", "").strip() if action == "edit" else original_label
     if action == "edit" and not final_label:
-        flash("The edited label cannot be empty.", "error")
+        flash("Eticheta editată nu poate fi goală.", "error")
         return redirect(url_for("index"))
     annotation["label"] = final_label
     annotation["status"] = {"accept": "accepted", "reject": "rejected", "edit": "edited"}[action]
@@ -115,7 +115,7 @@ def annotation_action(annotation_index: int):
 def undo():
     analysis = current_analysis()
     if not analysis or not analysis["history"]:
-        flash("There are no changes to undo.", "info")
+        flash("Nu există modificări de anulat.", "info")
         return redirect(url_for("index"))
     previous = analysis["history"].pop()
     with connect_db() as db:

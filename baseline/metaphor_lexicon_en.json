@@ -1,0 +1,90 @@
+{
+  "abstract_targets": [
+    "ambition", "anger", "anxiety", "beauty", "courage", "death", "debt", "desire",
+    "despair", "destiny", "dream", "faith", "fear", "freedom", "future", "grief", "guilt",
+    "happiness", "heart", "hope", "identity", "idea", "joy", "justice", "life", "loss",
+    "love", "memory", "mind", "night", "pain", "past", "peace", "pride", "regret", "shame",
+    "silence", "sorrow", "soul", "spirit", "suffering", "thought", "time", "trouble", "truth",
+    "war", "wealth", "will", "winter", "world", "youth"
+  ],
+  "source_nouns": [
+    "abyss", "anchor", "angel", "armor", "battle", "battlefield", "bat", "beast", "beacon", "bee",
+    "bird", "blade", "blanket", "bomb", "book", "bridge", "burden", "butterfly", "cage", "candle", "canvas",
+    "chain", "clock", "coal", "cocoon", "compass", "crown", "desert", "devil", "door", "eel",
+    "engine", "feather", "fire", "flame", "flood", "flower", "fountain", "garden", "ghost", "grave",
+    "hare", "hammer", "ice", "iceberg", "jail", "journey", "jungle", "key", "labyrinth", "light",
+    "lion", "machine", "mask", "maze", "mirror", "mole", "moon", "monster", "moth", "mountain",
+    "mouse", "ocean", "owl", "ox", "path", "phoenix", "prison", "ray", "river", "road", "rock",
+    "root", "rope", "sail", "sea", "seed", "serpent", "shadow", "shield", "ship", "skeleton",
+    "room", "snake", "snow", "spark", "spring", "stage", "star", "storm", "stone", "story", "sun",
+    "sword", "theater", "thief", "tide", "tiger", "train", "tree", "tunnel", "veil", "volcano", "wall",
+    "weight", "web", "weapon", "wheel", "wind", "wing", "wilderness", "wolf", "world"
+  ],
+  "conceptual_pairs": {
+    "anger": ["beast", "fire", "flame", "storm", "volcano"],
+    "death": ["door", "journey", "shadow", "sleep", "winter"],
+    "fear": ["cage", "monster", "shadow", "storm"],
+    "freedom": ["bird", "cage", "prison", "wing"],
+    "grief": ["burden", "ocean", "sea", "stone", "storm", "weight"],
+    "heart": ["battlefield", "cage", "ice", "machine", "ocean", "prison", "stone"],
+    "hope": ["anchor", "beacon", "bird", "flame", "flower", "light", "seed", "star"],
+    "idea": ["bridge", "light", "seed", "spark"],
+    "life": ["book", "game", "journey", "road", "river", "stage", "story", "theater"],
+    "love": ["battle", "battlefield", "fire", "flame", "garden", "journey", "ocean", "prison", "storm", "war"],
+    "memory": ["book", "ghost", "garden", "mirror", "ocean", "room"],
+    "mind": ["battlefield", "machine", "maze", "ocean", "prison"],
+    "night": ["blanket", "ocean", "shadow", "veil"],
+    "silence": ["blanket", "ocean", "prison", "storm", "wall"],
+    "time": ["machine", "path", "river", "shadow", "storm", "thief", "tide", "wheel"],
+    "truth": ["fire", "light", "mirror", "stone", "weapon"],
+    "wealth": ["burden", "cage", "gold", "prison"],
+    "world": ["machine", "ocean", "stage", "theater"],
+    "youth": ["bird", "flower", "river", "spring"]
+  },
+  "figurative_verbs": [
+    "battle", "bloom", "build", "bury", "carry", "choke", "cloud", "consume", "crush", "devour",
+    "drown", "fade", "feed", "fight", "flow", "forge", "freeze", "fuel", "grip", "haunt", "heal",
+    "hold", "ignite", "imprison", "kill", "leak", "lose", "melt", "nurse", "open", "paint", "plant",
+    "poison", "rise", "run", "scream", "shape", "shatter", "shine", "sing", "sleep", "spill", "steal",
+    "swallow", "trap", "wake", "wear", "weigh", "whisper", "weep", "wound"
+  ],
+  "abstract_object_verbs": [
+    "battle", "break", "build", "bury", "carry", "choke", "consume", "crush", "drown", "feed", "forge",
+    "fuel", "grip", "haunt", "hold", "ignite", "kill", "lose", "nurse", "open", "paint", "plant", "poison",
+    "shape", "shatter", "steal", "swallow", "trap", "wear", "weigh", "wound"
+  ],
+  "personification_verbs": [
+    "argue", "breathe", "complain", "dance", "dream", "fear", "forget", "laugh", "mourn", "refuse",
+    "remember", "scream", "sing", "sleep", "smile", "speak", "wait", "wake", "want", "weep", "whisper", "wish"
+  ],
+  "metaphorical_adjectives": [
+    "ancient", "angry", "afraid", "bare", "bitter", "blind", "broken", "bright", "burning", "calm", "cold",
+    "cruel", "dark", "deep", "empty", "fierce", "frozen", "golden", "happy", "heavy", "hungry", "jealous",
+    "kind", "living", "lonely", "mute", "restless", "sad", "sharp", "silent", "soft", "sweet", "tender",
+    "thick", "tired", "warm", "weary", "wild", "wounded"
+  ],
+  "personification_adjectives": ["afraid", "angry", "cruel", "happy", "hungry", "jealous", "kind", "lonely", "restless", "sad", "tired", "weary"],
+  "abstract_adjective_pairs": {
+    "bitter": ["end", "lesson", "memory", "truth"],
+    "blind": ["faith", "justice", "love"],
+    "broken": ["dream", "heart", "promise", "spirit"],
+    "bright": ["future", "hope", "idea", "prospect"],
+    "burning": ["ambition", "anger", "desire", "shame"],
+    "cold": ["fear", "heart", "silence", "welcome"],
+    "dark": ["future", "mood", "secret", "soul", "thought"],
+    "deep": ["love", "silence", "thought", "truth", "wound"],
+    "empty": ["heart", "life", "silence", "soul"],
+    "fierce": ["hope", "joy", "love", "loyalty"],
+    "frozen": ["fear", "heart", "smile", "time"],
+    "golden": ["age", "heart", "memory", "opportunity", "silence"],
+    "heavy": ["burden", "grief", "heart", "silence", "thought"],
+    "restless": ["memory", "mind", "night", "sea"],
+    "sharp": ["memory", "pain", "silence", "truth", "wit"],
+    "silent": ["anger", "grief", "prayer", "protest"],
+    "soft": ["answer", "heart", "light"],
+    "sweet": ["memory", "revenge", "sorrow", "victory"],
+    "tender": ["hope", "light", "memory", "silence"],
+    "warm": ["heart", "memory", "smile", "welcome"],
+    "wild": ["desire", "dream", "hope", "imagination"]
+  }
+}

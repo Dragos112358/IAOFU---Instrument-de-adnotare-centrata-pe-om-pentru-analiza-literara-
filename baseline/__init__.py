@@ -1,5 +1,5 @@
-"""Rule-based baseline for LiteraryLens."""
+"""Stem-based local NLP pipeline for LiteraryLens."""
 
-from .annotator import annotate
+from .annotator import annotate, annotate_many, preprocess
 
-__all__ = ["annotate"]
+__all__ = ["annotate", "annotate_many", "preprocess"]

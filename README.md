@@ -1,172 +1,146 @@
-# 📖 LiteraryLens
+# LiteraryLens
 
-**A human-centered literary annotation tool. The AI suggests, the reader decides, and the system learns from every decision.**
+LiteraryLens este o aplicatie pentru adnotarea asistata a fragmentelor literare in limba engleza. Varianta locala foloseste NLP si reguli; Groq este optional. Utilizatorul decide ce sugestii pastreaza, respinge sau modifica.
 
-LiteraryLens analyzes English literary passages and proposes **themes**, **metaphors**, and **emotions**, each backed by an exact quote from the text. The reader accepts, rejects, or edits every suggestion. Those decisions are stored as reward signals and fed back into later analyses, so the suggestions improve over time. A built-in A/B setup measures whether this learning actually helps.
+Aplicatia propune teme, metafore si emotii, fiecare cu fragmentul din text care sustine sugestia. Deciziile utilizatorilor sunt salvate si pot fi folosite in varianta Groq cu exemple few-shot si reranking.
 
----
+## Cuprins
 
-## Table of contents
+- [Functionalitati](#functionalitati)
+- [Arhitectura](#arhitectura)
+- [Instalare si pornire](#instalare-si-pornire)
+- [Folosirea aplicatiei](#folosirea-aplicatiei)
+- [Invatare din feedback](#invatare-din-feedback)
+- [Importul adnotarilor XML](#importul-adnotarilor-xml)
+- [Evaluare](#evaluare)
+- [Pipeline-ul NLP local](#pipeline-ul-nlp-local)
+- [Structura proiectului](#structura-proiectului)
+- [Confidentialitate si securitate](#confidentialitate-si-securitate)
+- [Limitari](#limitari)
+- [Plan de lucru](#plan-de-lucru)
 
-- [Features](#features)
-- [How it works](#how-it-works)
-- [Quick start](#quick-start)
-- [Using the app](#using-the-app)
-- [Learning from feedback](#learning-from-feedback)
-- [Gold datasets (XML)](#gold-datasets-xml)
-- [Evaluation](#evaluation)
-- [Unit tests](#unit-tests)
-- [Configuration](#configuration)
-- [Data model](#data-model)
-- [Flask alternative](#flask-alternative)
-- [English keyword baseline](#english-keyword-baseline)
-- [Project structure](#project-structure)
-- [Privacy and security](#privacy-and-security)
-- [Limitations](#limitations)
-- [Roadmap](#roadmap)
+## Functionalitati
 
----
-
-## Features
-
-| Area | What you get |
+| Componenta | Ce ofera |
 | --- | --- |
-| **Annotation** | Themes, metaphors, and emotions with evidence quotes, short explanations, and estimated confidence |
-| **Grounded evidence** | Every quote is verified against the source text; suggestions with invented evidence are discarded |
-| **Highlighting** | Full passage rendered with color highlights and a legend (one color per theme, fixed colors for metaphors and emotions) |
-| **Human review** | Accept, reject (with an optional reason), or update a label; undo the latest change |
-| **Favorites** | Save a work's accepted themes and metaphors to a personal, persistent list |
-| **Accounts** | Sign up and sign in; favorites are private per account |
-| **Learning** | Each user's accepted, edited, and rejected suggestions drive personal examples and label-level reranking |
-| **Gold dataset** | Import XML files with inline tags (manually annotated or converted from the VU Amsterdam Metaphor Corpus) |
-| **A/B evaluation** | Each analysis is randomly run with or without learned examples; the Stats page compares both arms |
-| **Satisfaction survey** | A 1–5 star rating plus an optional comment after each analysis |
+| Adnotare | Pipeline local spaCy, Porter, lexicon si WordNet; optional, model Groq |
+| Pasaje candidate | Selecteaza propozitii sau versuri cu indicii lexicale pentru teme si emotii |
+| Dovezi | Fiecare sugestie are un fragment si offset-uri din textul original |
+| Revizuire | Acceptare, respingere cu motiv optional, modificarea etichetei si anularea ultimei actiuni |
+| Vizualizare | Text integral cu evidentieri colorate si legenda |
+| Favorite | Salveaza titlul, autorul, temele si metaforele acceptate |
+| Conturi | Inregistrare si autentificare; favorite separate pentru fiecare cont |
+| Feedback | Deciziile pot imbunatati exemplele si reranking-ul din varianta Groq |
+| Seturi gold | Import de adnotari din XML cu etichete inline |
+| Statistici | Compara variantele Groq baseline si learning printr-un test A/B |
+| Chestionar | Nota de satisfactie de la 1 la 5 si comentariu optional |
 
-## How it works
+## Arhitectura
 
 ```mermaid
 flowchart LR
-    A[Reader pastes passage] --> B{Random 50/50}
-    B -- baseline --> C[Groq model]
-    B -- learning --> D[Few-shot examples<br/>GOOD + BAD] --> C
-    C --> E[Evidence validation<br/>exact quote match]
-    E --> F{Learning arm?}
-    F -- yes --> G[Rerank by label<br/>acceptance rate]
-    F -- no --> H[Suggestions]
-    G --> H
-    H --> I[Reader: accept / reject / edit]
-    I --> J[(SQLite<br/>rewards + feedback)]
-    J --> D
-    I --> K[Rating survey]
-    K --> J
+    A[Utilizatorul introduce un fragment] --> B{Motor ales}
+    B -- Local --> C[spaCy si stem-uri Porter]
+    C --> D[Pasaje, teme, emotii si candidati de metafora]
+    B -- Groq --> E{Varianta A/B}
+    E -- Baseline --> F[Model Groq]
+    E -- Learning --> G[Exemple acceptate si respinse]
+    G --> F
+    F --> H[Validarea dovezilor]
+    H --> I[Revizuire umana]
+    D --> I
+    I --> J[(SQLite: decizii, feedback, favorite)]
 ```
 
-1. The reader pastes an English passage (up to 12,000 characters) and optionally adds a work title and author.
-2. The passage is sent to a Groq-hosted model with a strict JSON schema. The prompt treats the passage as data, not instructions.
-3. Every suggestion's `evidence` must be a contiguous quote from the passage. The app locates it with an exact match and computes character offsets; anything that cannot be found is dropped.
-4. In the learning arm, past reviewed examples are injected into the prompt and suggestions are reranked by how often users kept each label.
-5. The reader reviews the suggestions, and every action is logged with a reward.
+Pipeline-ul local ruleaza pe calculator si nu trimite textul catre un serviciu extern. Selectarea motorului Groq trimite fragmentul catre modelul configurat. Interfata aplicatiei este in engleza; acest README este in romana fara diacritice.
 
-## Quick start
+## Instalare si pornire
 
-**Requirements:** Python 3.11+ and a [Groq API key](https://console.groq.com/keys). Current Streamlit releases support Python 3.11 and newer.
+Este necesar Python 3.10 sau mai nou. Cheia Groq este optionala si necesara numai pentru motorul Groq.
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python3 -m pip install -r requirements.txt
+python3 -m spacy download en_core_web_sm
+python3 -m nltk.downloader wordnet omw-1.4
 ```
 
-On macOS, if `python3 --version` is older than 3.11, install a supported version with Homebrew and use its versioned command to create the environment:
-
-```bash
-brew install python@3.12
-python3.12 -m venv .venv
-```
-
-Add your key to `.env`:
-
-```env
-GROQ_API_KEY=your_key_here
-```
-
-Start the app:
+Porneste interfata Streamlit din radacina proiectului:
 
 ```bash
 streamlit run streamlit_app.py
 ```
 
-The SQLite database is created automatically at `data/literarylens.sqlite3` on first run.
+Deschide adresa afisata in terminal, de obicei `http://localhost:8501`. Nu este necesar un server Flask separat pentru aplicatia Streamlit.
 
-## Using the app
+Pentru motorul Groq, copiaza fisierul de exemplu si adauga cheia in `.env`:
 
-The sidebar has four pages. You must sign in or create an account first (passwords need at least 10 characters).
+```bash
+cp .env.example .env
+```
+
+```env
+GROQ_API_KEY=cheia_ta
+```
+
+Nu publica si nu adauga fisierul `.env` in Git. Cheia poate fi configurata si prin variabile de mediu sau prin sistemul de secrete al platformei de gazduire.
+
+Aplicatia creeaza automat baza SQLite `data/literarylens.sqlite3` la prima pornire. Pentru interfata Flask alternativa:
+
+```bash
+flask --app app run --debug
+```
+
+## Folosirea aplicatiei
+
+Este necesar sa te autentifici sau sa creezi un cont. Parola trebuie sa aiba intre 10 si 128 de caractere.
 
 ### Annotate
 
-1. Enter the work title and author (required only for saving favorites) and paste a passage.
-2. Click **Generate suggestions**.
-3. Read the highlighted passage. Overlapping annotations show the theme color first, and hovering a highlight shows its category and label.
-4. For each suggestion card you can:
-   - **Accept** it.
-   - **Reject** it. A dialog asks for an optional reason.
-   - Change the label and click **Save label**. The status becomes **Label updated**. If the label is unchanged, saving counts as **Accepted**.
-   - Click **↶ Undo** to revert the latest change.
-5. Click **⭐ Save to Favorites** to store the accepted themes and metaphors. Saving again updates the same favorite.
-6. Rate the suggestions (1–5 stars, optional comment).
+1. Alege `Local stem-based NLP` sau `Groq LLM`.
+2. Introdu titlul, autorul si un fragment in engleza de cel mult 12.000 de caractere. Titlul si autorul sunt necesare pentru salvarea la favorite.
+3. Apasa `Generate suggestions`.
+4. Verifica pasajele selectate in `Extracted passages` si sugestiile din `Suggestions`.
+5. Accepta, respinge sau modifica fiecare eticheta. Motivul respingerii este optional; `Undo` anuleaza ultima actiune.
+6. Salveaza lucrarea in `Favorites` dupa acceptarea cel putin a unei teme sau metafore.
+7. Evalueaza sugestiile cu 1-5 stele si, optional, adauga un comentariu.
 
-### Favorites
+Modul local are nevoie de modelul spaCy. Regulile de metafora folosesc WordNet acolo unde este disponibil; o parte din regulile lexicale continua sa functioneze si fara corpusul WordNet.
 
-Your saved works with their accepted themes and metaphors, with a button to remove each one.
+### Celelalte pagini
 
-### Dataset
+- `Favorites`: afiseaza lucrarile salvate pentru contul curent si permite stergerea lor.
+- `Dataset`: importa si exploreaza adnotari gold din fisiere XML.
+- `Stats`: compara deciziile si notele utilizatorilor in variantele Groq baseline si learning.
 
-Import gold annotations from XML, then browse a per-source/category overview and the latest 50 annotations. See [Gold datasets](#gold-datasets-xml).
+## Invatare din feedback
 
-### Stats
+Invatarea este activa in varianta `learning` a testului A/B pentru Groq. Analizele locale nu sunt antrenate din deciziile utilizatorilor.
 
-A/B comparison of the baseline and learning variants: reviewed suggestions, acceptance rate, kept metaphors and themes, mean reward, and average star rating.
+### Exemple few-shot
 
-## Learning from feedback
+Pentru fiecare categorie (tema, metafora, emotie), promptul poate include pana la trei exemple acceptate sau editate si pana la trei exemple respinse. Exemplele sunt folosite ca indrumare, nu ca dovezi pentru fragmentul curent.
 
-Learning has two independent mechanisms, both active only in the **learning** arm of the A/B split.
+### Reranking pe eticheta
 
-### 1. Few-shot examples (`build_examples_block`)
+Pentru o eticheta, aplicatia estimeaza frecventa acceptarii sau editarii folosind un prior Beta(1,1):
 
-For each category (theme, metaphor, emotion), up to `k = 3` of each of the following are added to the system prompt:
-
-- **GOOD:** this user's highest-reward accepted or edited suggestions, plus shared random gold annotations
-- **BAD:** this user's most recent rejected suggestions, including the optional rejection reason
-
-The prompt tells the model that these examples are data, come from other passages, and may never be used as evidence.
-
-### 2. Label-level reranking (`adjust_annotations`)
-
-For each suggested label, the app looks up the signed-in user's history (accepted or edited vs. rejected) and computes a Beta(1,1) posterior mean:
-
-```
+```text
 p = (kept + 1) / (n + 2)
 ```
 
-Once a label has at least 5 reviewed cases:
+Dupa cel putin cinci evaluari, sugestiile unei etichete respinse frecvent pot fi eliminate; celelalte sunt rerangate in functie de istoricul feedbackului.
 
-- If `p < 0.1`, users consistently reject it, so it is removed.
-- Otherwise `confidence = 0.7 × model_confidence + 0.3 × p`.
+| Actiune | Recompensa | Este pastrata ca feedback pozitiv |
+| --- | ---: | --- |
+| Acceptare | +1.0 | Da |
+| Editare | +0.5 | Da |
+| Respingere | -1.0 | Nu |
 
-Results are sorted by adjusted confidence.
+## Importul adnotarilor XML
 
-### Reward signal
-
-| Action | Reward | Counted as kept |
-| --- | :---: | :---: |
-| Accept | **+1.0** | yes |
-| Edit | **+0.5** | yes |
-| Reject | **−1.0** | no |
-
-## Gold datasets (XML)
-
-The **Dataset** page imports XML with inline tags. Allowed tags: `<theme>`, `<metaphor>`, `<emotion>`.
+Pagina `Dataset` accepta XML cu etichetele inline `<theme>`, `<metaphor>` si `<emotion>`:
 
 ```xml
 <corpus>
@@ -177,172 +151,152 @@ The **Dataset** page imports XML with inline tags. Allowed tags: `<theme>`, `<me
 </corpus>
 ```
 
-- `label` is optional. If omitted, the lowercased span is used.
-- Re-uploading a document with the same `source` and `id` **replaces** its previous annotations.
-- Files are easy to author in any text editor (for example Notepad++).
-- Imported spans are used as GOOD examples in the learning arm.
+Eticheta `label` este optionala; daca lipseste, textul segmentului devine eticheta. Reimportarea aceleiasi perechi `source` si `id` inlocuieste adnotarile existente. Adnotarile importate pot fi folosite ca exemple pozitive in varianta Groq learning.
 
-### Converting the VU Amsterdam Metaphor Corpus
+### Conversia VU Amsterdam Metaphor Corpus
 
-`Convert_vuamc.py` converts the VUAMC (TEI XML) into the format above. Obtain the corpus separately and check its license before use.
+Scriptul `convert_vuamc.py` transforma XML-ul TEI VUAMC in formatul de mai sus. Obtine separat corpusul si verifica licenta inainte de utilizare.
 
 ```bash
-python Convert_vuamc.py VUAMC.xml gold.xml
+python3 convert_vuamc.py VUAMC.xml gold.xml
 ```
 
-Then upload `gold.xml` on the **Dataset** page.
+Optiuni disponibile: `--include-borderline`, `--include-function-words`, `--include-conversation`, `--keep-unannotated`, `--min-words N`, `--utterances-per-doc N` si `--source NAME`. Implicit, sunt pastrate registrele scrise si cuvintele de continut; cazurile borderline si conversatiile sunt excluse.
 
-| Option | Effect |
-| --- | --- |
-| *(default)* | Written registers only (news, academic, fiction); content words only; borderline cases excluded |
-| `--include-borderline` | Also keep borderline (`WIDLII`) cases |
-| `--include-function-words` | Also tag prepositions, determiners, etc. (very noisy) |
-| `--include-conversation` | Also convert spoken-conversation fragments |
-| `--keep-unannotated` | Keep paragraphs without any metaphor |
-| `--min-words N` | Skip documents shorter than N words (default 5) |
-| `--utterances-per-doc N` | Utterances grouped per document for conversation text (default 8) |
-| `--source NAME` | Source name stored with the annotations (default `vuamc`) |
+Etichetele rezultate folosesc lemele cuvintelor adnotate. Cuvintele adiacente formeaza un singur segment. Scriptul foloseste `lxml` daca este instalat, altfel parserul standard Python, care necesita XML valid.
 
-Notes:
+## Evaluare
 
-- Labels are the lemmas of the metaphor-related words. Adjacent tagged words are merged into one span.
-- `lxml` is used if installed (it tolerates truncated files); otherwise the standard library parser is used, which needs well-formed input.
-- The output is checked for well-formedness before it is written.
-
-## Evaluation
-
-Evaluation is **user-based**. There is no automatic accuracy score against a fixed gold standard, because there is no single correct interpretation of a literary passage.
-
-**Protocol**
-
-1. Participants (for example classmates) create accounts and annotate passages of their choice.
-2. Each analysis is randomly assigned to the **baseline** or **learning** variant, and participants are not told which.
-3. Participants accept, reject, or edit suggestions and finish with the star rating and optional comment.
-4. The questionnaire captures overall satisfaction.
-5. The **Stats** page aggregates results per variant:
-
-| Metric | Meaning |
-| --- | --- |
-| `reviewed` | Suggestions that received a decision |
-| `kept` / `acceptance_pct` | Accepted or edited suggestions, and their share |
-| `metaphors_kept`, `themes_kept` | Accepted or edited suggestions by category |
-| `mean_reward` | Average reward (+1 / +0.5 / −1) |
-| `avg_stars` | Average satisfaction rating per variant |
-
-All results can be exported straight from the SQLite database (see [Data model](#data-model)).
-
-## Unit tests
-
-The 13 unit tests cover keyword matching and evidence offsets, evaluation metrics, account validation, favorite ownership, personal feedback examples, undo and reward restoration, user-scoped label reranking, and XML import/replacement. They use Python's standard library and a temporary SQLite database, so they do not need a Groq API key or a running Streamlit server.
+Pagina `Stats` masoara deciziile si satisfactia utilizatorilor. Evaluatorul offline calculeaza precizie, recall si F1 pentru etichetele de teme si emotii si potrivirea segmentelor pentru metafore.
 
 ```bash
-python3 -m unittest discover -s tests -v
+# Exemple sintetice pentru regresie, nu estimare de calitate
+python3 -m baseline.cli evaluate --gold data/demo/test.jsonl
+
+# Metafore adnotate in XML-ul VUAMC convertit
+python3 -m baseline.cli evaluate --vuamc-xml gold.xml
+
+# XML cu adnotari gold pentru teme, emotii si metafore
+python3 -m baseline.cli evaluate --gold-xml data/my_reviewed_gold.xml
+
+# PO-EMO in engleza; comparabil direct doar pentru Sadness
+python3 -m baseline.cli evaluate --poemo-tsv data/raw/poetry-emotion/poetry-emotion-master/tsv/poemo.english.emotion.tsv
+
+# Teste unitare si de regresie
+python3 -m pytest
 ```
 
-## Configuration
+VUAMC contine fragmente cu metafore adnotate, nu neaparat documente complete; recall-ul calculat pe export nu reprezinta acoperire la nivelul intregului corpus. PO-EMO foloseste o schema de emotii estetice; adaptorul evalueaza numai cazurile Sadness asupra carora cei doi adnotatori sunt de acord. In repo nu exista un set real, adnotat independent, pentru toate temele si emotiile.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `GROQ_API_KEY` | *(required)* | Groq API key. Can also come from the host's secrets manager or Streamlit Secrets |
-| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq model used for annotation |
-| `LITERARYLENS_DB` | `data/literarylens.sqlite3` | Path to the SQLite database |
+Cele sase inregistrari din `data/demo` sunt exemple sintetice, utile pentru verificari de baza. Un scor perfect pe ele nu masoara calitatea aplicatiei pe literatura reala.
 
-Model call settings: `temperature=0`, up to 3,000 completion tokens, strict JSON-schema structured output.
+### Studiu cu utilizatori
 
-## Data model
+Pentru o evaluare exploratorie, participantii pot analiza fragmente care nu au fost folosite la reglarea regulilor, pot revizui sugestiile si pot acorda o nota. Analizele Groq sunt impartite aleator intre baseline si learning; analizele locale nu fac parte din comparatia A/B.
 
-All data lives in one SQLite file (`storage.py`):
-
-| Table | Contents |
+| Indicator | Interpretare |
 | --- | --- |
-| `users` | Email (case-insensitive, unique), salt, password hash, hashing scheme |
-| `favorites` | Title, author, accepted themes and metaphors, owner |
-| `suggestions` | Every suggestion with status, final label, reason, reward, and whether examples were used (A/B flag) |
-| `streamlit_feedback` | Append-only log of accept, reject, edit, and undo actions, including optional rejection reasons |
-| `gold_annotations` | Imported gold spans with source, document id, text, offsets, category, label |
-| `ratings` | Star ratings and comments per analysis |
+| `reviewed` | Sugestii care au primit o decizie |
+| `kept` / `acceptance_pct` | Sugestii acceptate sau editate si procentul lor |
+| `metaphors_kept`, `themes_kept` | Metafore si teme acceptate sau editate |
+| `mean_reward` | Recompensa medie pentru deciziile utilizatorilor |
+| `avg_stars` | Nota medie de satisfactie |
 
-## Flask alternative
+## Pipeline-ul NLP local
 
-The repository also includes a Flask UI:
+Pipeline-ul din `baseline/annotator.py` proceseaza text in engleza cu `en_core_web_sm`: tokenizare, POS tagging, lematizare si dependency parsing. Lemele sunt transformate cu Porter Stemmer. Stop words nu sunt eliminate; cautarea lexiconului foloseste NOUN, VERB, ADJ si ADV.
+
+### Teme si emotii
+
+`baseline/lexicon_en.json` contine cate 10 termeni pentru cele 17 teme si 8 emotii din `ai/labels.py`. Potrivirea se face pe stem-uri, iar reguli de context reduc unele ambiguitati si cazuri negate. Fiecare sugestie are fragment, offset-uri, explicatie, sursa si un confidence fix de `0.4`; valoarea nu este o probabilitate calibrata. Nu este folosit NRC EmoLex si nu exista un model supravegheat antrenat pe corpus.
+
+### Metafore
+
+Detectorul local este un generator de candidati, nu o implementare completa MIPVU. Baza editabila `baseline/metaphor_lexicon_en.json` contine perechi conceptuale (de exemplu `time` + `thief`, `life` + `journey`, `love` + `battlefield`), termeni-sursa, verbe figurative si adjective. Acum sunt cautate mai multe tipare:
+
+- constructii copulative si de legatura, precum `Time is a thief` sau `Her heart turned to stone`;
+- comparatii cu `like` si structuri `as ... as`, precum `She runs like the wind` si `as cold as ice`;
+- substantive-sursa in compuse, apozitii si constructii `of`, precum `stone heart`, `heart of stone` si `a sea of grief`;
+- verbe figurative cu subiect abstract sau non-uman si verbe care actioneaza asupra unui obiect abstract, precum `time steals our youth` si `she buried her grief`;
+- adjective figurative aplicate unor substantive abstracte sau non-umane, precum `a wounded heart` ori `the angry sea`.
+
+Perechile din baza sunt acceptate numai cand apar intr-o structura explicita din fragment; WordNet este folosit ca semnal suplimentar, nu ca dependinta obligatorie pentru perechile curate. Listele lexicale ofera indicii, nu certitudini. Candidatele au offset-uri exacte, explicatii si confidence fix `0.25`; toate trebuie revizuite de un om. Extinderea regulilor creste numarul de forme acoperite, dar poate produce si false pozitive. Expresiile care nu folosesc un termen sau o structura cunoscuta pot ramane nedetectate.
+
+Exemple CLI:
 
 ```bash
-flask --app app run --debug
-```
-
-It reads the same `.env` key and saves analyses and feedback to `data/literarylens.sqlite3`.
-
-## English keyword baseline
-
-The deterministic baseline matches English phrases for a small set of themes and emotions. It returns labels, evidence, and character offsets. It does not understand context, irony, negation, or metaphors, so use it only as a simple comparison system.
-
-```bash
-python3 -m baseline.cli annotate "In the empty room, she felt lonely and sad."
+python3 -m baseline.cli annotate "Time is a thief, life is a journey, and she buried her grief."
 python3 -m baseline.cli evaluate --gold data/demo/test.jsonl
 ```
 
-The JSONL examples are synthetic demonstrations, not an academic gold standard. Each line contains an `id`, `text`, and `gold` list of `{category, label}` pairs. The evaluator reports micro precision, recall, and F1, along with per-category scores.
+## Configurare
 
-## Project structure
+| Variabila | Valoare implicita | Utilizare |
+| --- | --- | --- |
+| `GROQ_API_KEY` | optionala | Cheia Groq; necesara numai daca este ales motorul Groq |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Modelul folosit pentru adnotare |
+| `LITERARYLENS_DB` | `data/literarylens.sqlite3` | Calea catre baza de date SQLite |
 
-```
+Apelul Groq foloseste temperatura `0`, maximum 3.000 de tokeni de raspuns si iesire JSON structurata.
+
+## Structura proiectului
+
+```text
 .
-├── streamlit_app.py     # Main interface: auth, annotate, favorites, dataset, stats
-├── storage.py           # SQLite: accounts, favorites, feedback, rewards, gold data, A/B stats
-├── ai/
-│   └── groq_client.py   # Groq call, JSON schema, evidence validation
-├── Convert_vuamc.py     # VUAMC (TEI XML) → inline-tag XML for the Dataset page
-├── app.py, templates/   # Flask alternative
-├── baseline/            # Deterministic keyword baseline and evaluation
-├── tests/               # Unit tests for baseline, evaluation, and storage
-├── data/
-│   ├── demo/            # English development and test examples
-│   └── literarylens.sqlite3   # Created at runtime
-├── requirements.txt
-└── .env.example
+|-- streamlit_app.py       # Interfata principala Streamlit
+|-- storage.py             # Conturi, favorite, feedback, seturi gold si statistici
+|-- ai/groq_client.py      # Apel Groq si validarea dovezilor
+|-- convert_vuamc.py      # Conversie VUAMC in XML cu etichete inline
+|-- app.py, templates/     # Interfata alternativa Flask
+|-- baseline/              # spaCy, Porter, lexicon, WordNet si evaluare
+|   `-- metaphor_lexicon_en.json # Perechi conceptuale si tipare lexicale pentru metafore
+|-- tests/                 # Teste pytest pentru reguli si comportamente
+|-- data/demo/             # Exemple in engleza pentru dezvoltare si testare
+|-- docs/                  # Documentatia proiectului
+|-- requirements.txt
+`-- .env.example
 ```
 
-## Privacy and security
+## Confidentialitate si securitate
 
-- The passage is sent to Groq for analysis. **Avoid personal data and submit only text you have the right to use.**
-- Passwords are stored as salted **PBKDF2-HMAC-SHA256** hashes (600,000 iterations). Accounts from the first version (scrypt) can still sign in.
-- Passwords must be 10–128 characters.
-- Favorites are scoped to the signed-in user for reading, updating, and deleting.
-- Favorites saved by earlier versions without accounts remain unassigned and are not shown to new accounts.
-- User-provided text is HTML-escaped before it is rendered with highlights.
-- For hosted deployments, provide `GROQ_API_KEY` through an environment variable or the host's secrets manager. Never commit `.env`.
+- In modul local, textul este procesat pe calculator. In modul Groq, fragmentul este trimis serviciului Groq.
+- Evita datele personale si foloseste numai texte pe care ai dreptul sa le prelucrezi.
+- Parolele sunt stocate cu salt si PBKDF2-HMAC-SHA256. Conturile vechi cu scrypt pot continua sa se autentifice.
+- Favoritele pot fi citite, modificate si sterse doar din contul proprietarului.
+- Caracterele speciale din text sunt convertite inainte de afisare, astfel incat acesta sa nu poata fi interpretat ca HTML activ.
+- Nu adauga cheia API sau fisierul `.env` in Git.
 
-## Limitations
+## Limitari
 
-- Accounts are local to this app database. There is no email verification or password reset.
-- Annotation is English-only by design.
-- Confidence values are model estimates, not probabilities of correctness.
-- Personal feedback examples and label reranking are scoped to the signed-in user; imported gold annotations are shared across users.
-- A/B statistics aggregate across users, while the A/B split is random per analysis rather than per user.
-- Small samples produce noisy A/B results; interpret early statistics with care.
-- SQLite is suited to a small group of concurrent users, not large-scale deployment.
+- Aplicatia adnoteaza doar texte in engleza.
+- Regulile si lexiconul sunt euristice; nu surprind toate sensurile, ironiile, negatiile sau metaforele literare.
+- Confidence-ul local este fix si nu este calibrat.
+- Nu exista un set gold reprezentativ, adnotat independent, pentru toate temele, emotiile si metaforele.
+- Feedbackul este folosit la nivel de eticheta si nu este separat pe utilizator in exemplele learning.
+- Impartirea A/B se face aleator pentru fiecare analiza, nu per utilizator.
+- SQLite este potrivit pentru un grup mic, nu pentru o aplicatie cu trafic mare.
 
-## Roadmap
+## Plan de lucru
 
-**Interface**
-- [x] Text highlighting with a color legend
-- [x] Accept / reject buttons, with an optional rejection reason
-- [x] English-only interface
-- [x] Accounts and per-user favorites
-- [x] Satisfaction rating form
+### Interfata
 
-**Data and annotation**
-- [x] Gold annotation database with XML import
-- [x] VUAMC converter
-- [x] Larger curated set of themes and metaphors
+- [x] Evidentierea fragmentelor si legenda de culori
+- [x] Acceptare, respingere cu motiv optional si editarea etichetei
+- [x] Interfata in engleza
+- [x] Conturi si favorite per utilizator
+- [x] Formular de satisfactie
 
-**Learning**
-- [x] Reward-based learning from accept / edit / reject
-- [x] A/B comparison of baseline vs. learning
-- [ ] Classical NLP pipeline (spaCy/NLTK: stemming, lemmatization, stopword removal) for themes
-- [ ] Lemma-based metaphor identification
+### Date si adnotare
 
-**Evaluation and documentation**
-- [ ] User study with classmates
-- [ ] Final questionnaire analysis
-- [ ] Team, feasibility, and semantic-map documentation
+- [x] Import XML pentru adnotari gold
+- [x] Convertor VUAMC
+- [x] Pipeline local spaCy si Porter pentru teme si emotii
+- [x] Reguli locale extinse pentru candidati de metafora
+
+### Invatare si evaluare
+
+- [x] Recompense pentru acceptare, editare si respingere
+- [x] Comparatie A/B intre variantele Groq baseline si learning
+- [x] Evaluare offline si teste unitare
+- [ ] Studiu cu utilizatori si analiza chestionarului
+- [ ] Documentatie finala despre echipa, fezabilitate si harta semantica
