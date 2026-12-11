@@ -87,6 +87,19 @@ def test_love_with_human_object_is_kept(use_nlp):
     assert any(item["category"] == "theme" and item["label"] == "love" for item in annotations)
 
 
+def test_sentence_initial_abstract_noun_tagged_propn_is_looked_up(use_nlp):
+    annotations = annotator.annotate("Fear waited at the gate while the night covered the road.")["annotations"]
+    assert any(
+        item["category"] == "emotion" and item["label"] == "fear" and item["evidence"] == "Fear"
+        for item in annotations
+    )
+
+
+def test_named_entity_is_not_looked_up_in_the_lexicon(use_nlp):
+    annotations = annotator.annotate("Mr. Hope arrived in London.")["annotations"]
+    assert not any(item["evidence"] == "Hope" for item in annotations)
+
+
 def test_span_evaluation_matches_any_overlap_one_to_one():
     gold = [{"start": 0, "end": 10}, {"start": 20, "end": 28}]
     predictions = [{"start": 5, "end": 14}, {"start": 7, "end": 12}, {"start": 22, "end": 25}]
