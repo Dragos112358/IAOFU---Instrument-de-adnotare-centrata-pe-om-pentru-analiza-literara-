@@ -291,7 +291,8 @@ def preprocess(text: str) -> dict[str, object]:
     """Return spaCy tokens, POS tags, lemmas, Porter stems and dependencies.
 
     All words remain in the parsed document. Only lexical lookup is restricted
-    to NOUN/VERB/ADJ/ADV; stop words are deliberately not removed.
+    to NOUN/VERB/ADJ/ADV, plus PROPN tokens that are not named entities (see
+    _is_lexical_token). Stop words are deliberately not removed.
     """
     if not isinstance(text, str):
         raise TypeError("text must be a string")
@@ -306,6 +307,21 @@ def preprocess(text: str) -> dict[str, object]:
         "stop_words_removed": False,
         "dependency_parser": "parser" in nlp.pipe_names,
     }
+
+
+def _is_lexical_token(token) -> bool:
+    """Return whether a token may be looked up in the theme/emotion lexicon.
+
+    en_core_web_sm often tags a capitalised abstract noun at the start of a
+    sentence ("Hope is a small flame", "Fear waited at the gate") as PROPN.
+    Such a token is looked up too, unless spaCy marks it as a named entity,
+    so names such as "Grace Kelly" or "Mr. Hope" stay excluded.
+    """
+    if token.is_punct or token.is_space:
+        return False
+    if token.pos_ in CONTENT_POS:
+        return True
+    return token.pos_ == "PROPN" and not token.ent_type_
 
 
 def _context_words(token) -> set[str]:
@@ -395,9 +411,7 @@ def _extract_candidate_passages(doc) -> list[dict[str, object]]:
                     STEMMER.stem(token.lemma_.lower())
                     for token in sentence
                     if start <= token.idx < end
-                    and not token.is_punct
-                    and not token.is_space
-                    and token.pos_ in CONTENT_POS
+                    and _is_lexical_token(token)
                     and STEMMER.stem(token.lemma_.lower()) in index
                 }
                 if stems:
@@ -440,7 +454,7 @@ def _lexical_annotations(doc, passages: list[dict[str, object]]) -> list[dict[st
         for token in doc:
             if not (start <= token.idx < end):
                 continue
-            if token.is_punct or token.is_space or token.pos_ not in CONTENT_POS:
+            if not _is_lexical_token(token):
                 continue
             lemma = token.lemma_.lower()
             stem = STEMMER.stem(lemma)
